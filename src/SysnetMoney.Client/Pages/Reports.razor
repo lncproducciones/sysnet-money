@@ -1,0 +1,178 @@
+@page "/reports"
+@using SysnetMoney.Client.Components
+@using SysnetMoney.Service.Accounts
+@using SysnetMoney.Service.Reports
+@using SysnetMoney.Types.Reports
+@inject IReportService ReportService
+@inject IAccountService AccountService
+
+<PageTitle>Reportes - Sysnet Money</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h3 class="mb-0">Reportes</h3>
+        <div class="text-body-secondary small">Flujo de caja y distribución de gastos desde IndexedDB</div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        @if (_currencies.Count > 0)
+        {
+            <select class="form-select form-select-sm" style="width: auto;" @bind="_selectedCurrency" @bind:after="LoadReportsAsync">
+                @foreach (var cur in _currencies)
+                {
+                    <option value="@cur">@cur</option>
+                }
+            </select>
+        }
+
+        <select class="form-select form-select-sm" style="width: auto;" @bind="_selectedMonth" @bind:after="LoadReportsAsync">
+            @for (var m = 1; m <= 12; m++)
+            {
+                var monthNum = m;
+                <option value="@monthNum">@GetMonthName(monthNum)</option>
+            }
+        </select>
+
+        <input type="number" class="form-control form-control-sm" style="width: 6.25rem;" min="2000" max="2100" @bind="_selectedYear" @bind:after="LoadReportsAsync" />
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @_errorMessage
+        <button type="button" class="btn-close" @onclick='() => _errorMessage = null'></button>
+    </div>
+}
+
+@if (_isLoading)
+{
+    <div class="text-body-secondary py-4">Calculando reportes financieros...</div>
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-12 col-xl-7">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">
+                    Flujo de caja mensual (últimos 6 meses · @_selectedCurrency)
+                </div>
+                <div class="card-body">
+                    <CashFlowChart Points="_cashFlow" />
+                </div>
+                @if (_cashFlow.Count > 0)
+                {
+                    <div class="card-body p-0 border-top">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0 small">
+                                <thead>
+                                    <tr>
+                                        <th>Período</th>
+                                        <th class="text-end">Ingresos</th>
+                                        <th class="text-end">Gastos</th>
+                                        <th class="text-end">Flujo neto</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var point in _cashFlow)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold text-capitalize">@point.Label</td>
+                                            <td class="text-end text-success text-nowrap">+@point.Income.ToString("N2")</td>
+                                            <td class="text-end text-danger text-nowrap">-@point.Expense.ToString("N2")</td>
+                                            <td class="text-end fw-semibold text-nowrap @(point.Net < 0 ? "text-danger" : "text-success")">
+                                                @point.Net.ToString("N2")
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="col-12 col-xl-5">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">
+                    Gastos por categoría (@GetMonthName(_selectedMonth) @_selectedYear)
+                </div>
+                <div class="card-body">
+                    <CategoryPieChart Items="_expenseByCategory" />
+
+                    @if (_expenseByCategory.Count > 0)
+                    {
+                        <div class="mt-4 pt-3 border-top d-flex flex-column gap-2">
+                            @foreach (var item in _expenseByCategory)
+                            {
+                                <div class="d-flex justify-content-between align-items-center small">
+                                    <span class="text-truncate">@item.CategoryName</span>
+                                    <span class="fw-semibold text-nowrap ms-2">
+                                        @item.Amount.ToString("N2") @item.CurrencyCode
+                                        <span class="text-body-secondary ms-1">(@item.SharePercentage.ToString("0.#")%)</span>
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<string> _currencies = new();
+    private string _selectedCurrency = "USD";
+    private int _selectedYear = DateTime.Today.Year;
+    private int _selectedMonth = DateTime.Today.Month;
+
+    private List<CashFlowPointDto> _cashFlow = new();
+    private List<CategorySpendDto> _expenseByCategory = new();
+
+    private bool _isLoading = true;
+    private string? _errorMessage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var accounts = await AccountService.GetAllAsync();
+            _currencies = accounts
+                .Select(a => a.CurrencyCode)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(c => c)
+                .ToList();
+
+            if (_currencies.Count > 0)
+            {
+                _selectedCurrency = _currencies[0];
+            }
+
+            await LoadReportsAsync();
+        }
+    }
+
+    private async Task LoadReportsAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            _cashFlow = (await ReportService.GetMonthlyCashFlowAsync(6, _selectedCurrency)).ToList();
+            _expenseByCategory = (await ReportService.GetExpenseByCategoryAsync(_selectedYear, _selectedMonth, _selectedCurrency)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error al generar los reportes: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private static string GetMonthName(int month)
+        => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(month);
+}

@@ -1,0 +1,175 @@
+@page "/backups"
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+@using SysnetMoney.Service.Backups
+@using SysnetMoney.Types.Backups
+@inject IBackupService BackupService
+@inject IJSRuntime JS
+
+<PageTitle>Respaldos - Sysnet Money</PageTitle>
+
+<div class="mb-4">
+    <h3 class="mb-0">Respaldo Local (JSON)</h3>
+    <div class="text-body-secondary small">Exporta o restaura todos los datos almacenados en IndexedDB</div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @_errorMessage
+        <button type="button" class="btn-close" @onclick='() => _errorMessage = null'></button>
+    </div>
+}
+
+@if (_lastImportResult is not null)
+{
+    <div class="alert alert-success" role="alert">
+        <div class="fw-semibold">@_lastImportResult.Message</div>
+        <div class="small mt-1">
+            Cuentas: @_lastImportResult.AccountsImported ·
+            Categorías: @_lastImportResult.CategoriesImported ·
+            Beneficiarios: @_lastImportResult.PayeesImported ·
+            Movimientos: @_lastImportResult.TransactionsImported ·
+            Programados: @_lastImportResult.ScheduledImported ·
+            Presupuestos: @_lastImportResult.BudgetsImported
+        </div>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-12 col-lg-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Exportar respaldo</div>
+            <div class="card-body d-flex flex-column justify-content-between">
+                <p class="text-body-secondary small">
+                    Genera un archivo JSON con cuentas, categorías, beneficiarios, libro mayor, movimientos programados y presupuestos.
+                </p>
+                <div>
+                    <button type="button" class="btn btn-primary" disabled="@_isExporting" @onclick="ExportBackupAsync">
+                        @(_isExporting ? "Exportando..." : "Descargar respaldo JSON")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Importar / Restaurar respaldo</div>
+            <div class="card-body">
+                <p class="text-body-secondary small">
+                    Selecciona un archivo JSON previamente exportado desde Sysnet Money.
+                </p>
+
+                <div class="mb-3">
+                    <InputFile OnChange="OnFileSelectedAsync" accept=".json,application/json" class="form-control" />
+                </div>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="chkOverwrite" @bind="_overwriteExisting" />
+                    <label class="form-check-label small" for="chkOverwrite">
+                        Reemplazar datos actuales en IndexedDB antes de importar
+                    </label>
+                </div>
+
+                <button type="button" class="btn btn-outline-primary" disabled="@(_loadedPayload is null || _isImporting)" @onclick="ImportBackupAsync">
+                    @(_isImporting ? "Importando..." : "Restaurar respaldo")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    private LocalBackupPayloadDto? _loadedPayload;
+    private BackupImportResultDto? _lastImportResult;
+    private bool _overwriteExisting;
+    private bool _isExporting;
+    private bool _isImporting;
+    private string? _errorMessage;
+
+    private async Task ExportBackupAsync()
+    {
+        _isExporting = true;
+        _errorMessage = null;
+        try
+        {
+            var payload = await BackupService.ExportAsync();
+            var json = JsonSerializer.Serialize(payload, JsonOptions);
+            var fileName = $"sysnet-money-backup-{DateTime.Now:yyyyMMdd-HHmm}.json";
+            await JS.InvokeVoidAsync("sysnetBackup.downloadJson", fileName, json);
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error al exportar el respaldo: {ex.Message}";
+        }
+        finally
+        {
+            _isExporting = false;
+        }
+    }
+
+    private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        _errorMessage = null;
+        _lastImportResult = null;
+        _loadedPayload = null;
+
+        try
+        {
+            var file = e.File;
+            if (file is null)
+            {
+                return;
+            }
+
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            using var reader = new StreamReader(stream);
+            var json = await reader.ReadToEndAsync();
+
+            var payload = JsonSerializer.Deserialize<LocalBackupPayloadDto>(json, JsonOptions);
+            if (payload is null)
+            {
+                throw new InvalidOperationException("El archivo JSON no contiene un respaldo válido.");
+            }
+
+            _loadedPayload = payload;
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"No se pudo leer el archivo de respaldo: {ex.Message}";
+        }
+    }
+
+    private async Task ImportBackupAsync()
+    {
+        if (_loadedPayload is null)
+        {
+            return;
+        }
+
+        _isImporting = true;
+        _errorMessage = null;
+        _lastImportResult = null;
+        try
+        {
+            _lastImportResult = await BackupService.ImportAsync(_loadedPayload, _overwriteExisting);
+            _loadedPayload = null;
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error al importar el respaldo: {ex.Message}";
+        }
+        finally
+        {
+            _isImporting = false;
+        }
+    }
+}

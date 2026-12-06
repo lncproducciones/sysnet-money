@@ -1,0 +1,134 @@
+@using SysnetMoney.Entities.Enums
+@using SysnetMoney.Service.Accounts
+@using SysnetMoney.Service.UserProfile
+@using SysnetMoney.Types.Accounts
+@using SysnetMoney.Types.UserProfile
+@inject IUserProfileService UserProfileService
+@inject IAccountService AccountService
+
+<div class="container py-5" style="max-width: 680px;">
+    <div class="text-center mb-4">
+        <img src="img/logo-money-web.png" alt="Sysnet Money" style="max-height: 56px;" class="mb-2" />
+        <h3 class="mb-1">Bienvenido a Sysnet Money</h3>
+        <div class="text-body-secondary small">Configura tu perfil local y tu primera cuenta para comenzar</div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+            @if (!string.IsNullOrWhiteSpace(_errorMessage))
+            {
+                <div class="alert alert-danger" role="alert">@_errorMessage</div>
+            }
+
+            <h6 class="fw-semibold mb-3">1. Datos del usuario</h6>
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-md-6">
+                    <label class="form-label">Nombre completo</label>
+                    <input type="text" class="form-control" @bind="_fullName" placeholder="Ej. Carlos Pérez" />
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label">Correo electrónico</label>
+                    <input type="email" class="form-control" @bind="_email" placeholder="nombre@ejemplo.com" />
+                </div>
+            </div>
+
+            <h6 class="fw-semibold mb-3">2. Primera cuenta</h6>
+            <div class="row g-3">
+                <div class="col-12 col-md-6">
+                    <label class="form-label">Nombre de la cuenta</label>
+                    <input type="text" class="form-control" @bind="_accountName" placeholder="Ej. Cuenta Principal / Efectivo" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label">Tipo</label>
+                    <select class="form-select" @bind="_accountType">
+                        @foreach (var t in Enum.GetValues<AccountType>())
+                        {
+                            <option value="@t">@t</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label">Moneda</label>
+                    <input type="text" class="form-control" maxlength="5" @bind="_currencyCode" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Saldo inicial</label>
+                    <input type="number" step="0.01" class="form-control" @bind="_initialBalance" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Institución (opcional)</label>
+                    <input type="text" class="form-control" @bind="_institutionName" placeholder="Ej. Banco / Caja" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Número de cuenta (opcional)</label>
+                    <input type="text" class="form-control" @bind="_accountNumber" placeholder="•••• 1234" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Sitio web (opcional)</label>
+                    <input type="url" class="form-control" @bind="_websiteUrl" placeholder="https://..." />
+                </div>
+            </div>
+
+            <div class="mt-4 d-flex justify-content-end">
+                <button type="button" class="btn btn-primary px-4" disabled="@_isSaving" @onclick="CompleteSetupAsync">
+                    @(_isSaving ? "Guardando..." : "Comenzar en Sysnet Money")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnCompleted { get; set; }
+
+    private string _fullName = string.Empty;
+    private string _email = string.Empty;
+    private string _accountName = "Cuenta Principal";
+    private AccountType _accountType = AccountType.Checking;
+    private string _currencyCode = "USD";
+    private decimal _initialBalance;
+    private string? _institutionName;
+    private string? _accountNumber;
+    private string? _websiteUrl;
+
+    private bool _isSaving;
+    private string? _errorMessage;
+
+    private async Task CompleteSetupAsync()
+    {
+        _isSaving = true;
+        _errorMessage = null;
+        try
+        {
+            await UserProfileService.SaveAsync(new SaveUserProfileRequest(
+                FullName: _fullName,
+                Email: _email,
+                DefaultCurrency: _currencyCode
+            ));
+
+            await AccountService.CreateAsync(new CreateAccountRequest(
+                Name: _accountName,
+                Type: _accountType,
+                CurrencyCode: _currencyCode.Trim().ToUpperInvariant(),
+                InitialBalance: _initialBalance,
+                CreditLimit: null,
+                InstitutionName: _institutionName,
+                Notes: null,
+                SortOrder: 0
+            ));
+
+            if (OnCompleted.HasDelegate)
+            {
+                await OnCompleted.InvokeAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

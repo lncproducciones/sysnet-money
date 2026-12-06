@@ -1,0 +1,241 @@
+@page "/payees"
+@using SysnetMoney.Service.Categories
+@using SysnetMoney.Service.Payees
+@using SysnetMoney.Types.Categories
+@using SysnetMoney.Types.Payees
+@inject IPayeeService PayeeService
+@inject ICategoryService CategoryService
+
+<PageTitle>Beneficiarios - Sysnet Money</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h3 class="mb-0">Beneficiarios</h3>
+        <div class="text-body-secondary small">Comercios, clientes y contrapartes en IndexedDB</div>
+    </div>
+    <button type="button" class="btn btn-primary" @onclick="ToggleForm">
+        @(_showForm ? "Cancelar" : "+ Nuevo beneficiario")
+    </button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @_errorMessage
+        <button type="button" class="btn-close" @onclick='() => _errorMessage = null'></button>
+    </div>
+}
+
+@if (_showForm)
+{
+    <div class="card mb-4">
+        <div class="card-header fw-semibold">
+            @(_editingId.HasValue ? "Editar beneficiario" : "Nuevo beneficiario")
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-12 col-md-5">
+                    <label class="form-label">Nombre</label>
+                    <input type="text" class="form-control" @bind="_name" placeholder="Ej. Supermercado Central, Cliente SYSNET..." />
+                </div>
+
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Categoría por defecto (opcional)</label>
+                    <select class="form-select" @bind="_defaultCategoryId">
+                        <option value="">Ninguna</option>
+                        @foreach (var cat in _categories)
+                        {
+                            <option value="@cat.Id">@cat.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-3">
+                    <label class="form-label">Notas (opcional)</label>
+                    <input type="text" class="form-control" @bind="_notes" />
+                </div>
+            </div>
+
+            <div class="mt-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" @onclick="ResetForm">Limpiar</button>
+                <button type="button" class="btn btn-primary" disabled="@_isSaving" @onclick="SavePayeeAsync">
+                    @(_isSaving ? "Guardando..." : "Guardar beneficiario")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_isLoading)
+{
+    <div class="text-body-secondary py-4">Cargando beneficiarios desde IndexedDB...</div>
+}
+else if (_payees.Count == 0)
+{
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <div class="fw-semibold mb-1">Aún no tienes beneficiarios registrados</div>
+            <div class="text-body-secondary small mb-3">Agrega comercios o personas recurrentes para agilizar tus movimientos.</div>
+            <button type="button" class="btn btn-primary" @onclick="ToggleForm">+ Crear primer beneficiario</button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Beneficiario</th>
+                        <th>Categoría por defecto</th>
+                        <th>Notas</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var payee in _payees)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@payee.Name</td>
+                            <td>@(payee.DefaultCategoryName ?? "—")</td>
+                            <td>@(string.IsNullOrWhiteSpace(payee.Notes) ? "—" : payee.Notes)</td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary me-1" @onclick="() => StartEdit(payee)">
+                                    Editar
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => ArchivePayeeAsync(payee.Id)">
+                                    Archivar
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private List<PayeeDto> _payees = new();
+    private List<CategoryDto> _categories = new();
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _showForm;
+    private string? _errorMessage;
+
+    private Guid? _editingId;
+    private string _name = string.Empty;
+    private Guid? _defaultCategoryId;
+    private string? _notes;
+    private bool _isArchived;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadDataAsync();
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            _categories = (await CategoryService.GetAllAsync()).ToList();
+            _payees = (await PayeeService.GetAllAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error al cargar beneficiarios: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleForm()
+    {
+        _showForm = !_showForm;
+        if (!_showForm)
+        {
+            ResetForm();
+        }
+    }
+
+    private void StartEdit(PayeeDto payee)
+    {
+        _editingId = payee.Id;
+        _name = payee.Name;
+        _defaultCategoryId = payee.DefaultCategoryId;
+        _notes = payee.Notes;
+        _isArchived = payee.IsArchived;
+        _showForm = true;
+    }
+
+    private void ResetForm()
+    {
+        _editingId = null;
+        _name = string.Empty;
+        _defaultCategoryId = null;
+        _notes = null;
+        _isArchived = false;
+    }
+
+    private async Task SavePayeeAsync()
+    {
+        _isSaving = true;
+        _errorMessage = null;
+        try
+        {
+            if (_editingId.HasValue)
+            {
+                await PayeeService.UpdateAsync(new UpdatePayeeRequest(
+                    Id: _editingId.Value,
+                    Name: _name,
+                    DefaultCategoryId: _defaultCategoryId,
+                    Notes: _notes,
+                    IsArchived: _isArchived
+                ));
+            }
+            else
+            {
+                await PayeeService.CreateAsync(new CreatePayeeRequest(
+                    Name: _name,
+                    DefaultCategoryId: _defaultCategoryId,
+                    Notes: _notes
+                ));
+            }
+
+            ResetForm();
+            _showForm = false;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task ArchivePayeeAsync(Guid id)
+    {
+        _errorMessage = null;
+        try
+        {
+            await PayeeService.ArchiveAsync(id);
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+}

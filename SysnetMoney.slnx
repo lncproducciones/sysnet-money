@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SysnetMoney.Client/SysnetMoney.Client.csproj" />
+    <Project Path="src/SysnetMoney.Data/SysnetMoney.Data.csproj" />
+    <Project Path="src/SysnetMoney.Entities/SysnetMoney.Entities.csproj" />
+    <Project Path="src/SysnetMoney.Service/SysnetMoney.Service.csproj" />
+    <Project Path="src/SysnetMoney.Types/SysnetMoney.Types.csproj" />
+  </Folder>
+</Solution>

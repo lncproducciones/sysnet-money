@@ -1,0 +1,121 @@
+@using System.Globalization
+@using SysnetMoney.Types.Reports
+
+<div class="d-flex flex-column flex-md-row align-items-center gap-4">
+    <div style="width: 210px; height: 210px; flex-shrink: 0;">
+        <svg viewBox="0 0 200 200" width="210" height="210" role="img" aria-label="Gastos por categoría">
+            @if (Items.Count == 0 || Total <= 0)
+            {
+                <circle cx="100" cy="100" r="80" fill="#e9ecef" />
+                <svg:text x="100" y="105" text-anchor="middle" fill="#6c757d" font-size="13">Sin gastos</svg:text>
+            }
+            else if (Slices.Count == 1)
+            {
+                <circle cx="100" cy="100" r="80" fill="@Slices[0].Color" stroke="#ffffff" stroke-width="2" />
+            }
+            else
+            {
+                @foreach (var slice in Slices)
+                {
+                    <path d="@slice.PathData" fill="@slice.Color" stroke="#ffffff" stroke-width="2">
+                        <title>@slice.Label: @slice.Amount.ToString("N2") (@slice.Percentage.ToString("0.#")%)</title>
+                    </path>
+                }
+            }
+        </svg>
+    </div>
+
+    <div class="flex-grow-1 w-100">
+        @if (Items.Count == 0)
+        {
+            <div class="text-body-secondary small">No hay gastos en el período seleccionado.</div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-2">
+                @foreach (var slice in Slices.Take(7))
+                {
+                    <div class="d-flex justify-content-between align-items-center small">
+                        <div class="d-flex align-items-center gap-2 text-truncate">
+                            <span class="d-inline-block rounded-circle flex-shrink-0" style="width: 11px; height: 11px; background-color: @slice.Color;"></span>
+                            <span class="text-truncate">@slice.Label</span>
+                        </div>
+                        <span class="fw-semibold text-nowrap ms-2">@slice.Percentage.ToString("0.#")%</span>
+                    </div>
+                }
+                @if (Items.Count > 7)
+                {
+                    <div class="small text-body-secondary">Y @(Items.Count - 7) categoría(s) más...</div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly string[] Palette =
+    [
+        "#f59f00",
+        "#3b5bdb",
+        "#ae3ec9",
+        "#2b8a3e",
+        "#e03131",
+        "#0c8599",
+        "#e8590c",
+        "#5c7cfa"
+    ];
+
+    [Parameter] public IReadOnlyList<CategorySpendDto> Items { get; set; } = Array.Empty<CategorySpendDto>();
+
+    private decimal Total => Items.Sum(x => x.Amount);
+
+    private List<PieSlice> Slices
+    {
+        get
+        {
+            var result = new List<PieSlice>();
+            if (Total <= 0)
+            {
+                return result;
+            }
+
+            const double cx = 100;
+            const double cy = 100;
+            const double r = 80;
+            double currentAngle = -90;
+
+            for (var i = 0; i < Items.Count; i++)
+            {
+                var item = Items[i];
+                var fraction = (double)(item.Amount / Total);
+                var sweep = fraction * 360.0;
+                var startRad = currentAngle * Math.PI / 180.0;
+                var endRad = (currentAngle + sweep) * Math.PI / 180.0;
+
+                var x1 = cx + r * Math.Cos(startRad);
+                var y1 = cy + r * Math.Sin(startRad);
+                var x2 = cx + r * Math.Cos(endRad);
+                var y2 = cy + r * Math.Sin(endRad);
+
+                var largeArc = sweep > 180.0 ? 1 : 0;
+                var inv = CultureInfo.InvariantCulture;
+
+                var path = string.Format(
+                    inv,
+                    "M {0:0.###},{1:0.###} L {2:0.###},{3:0.###} A {4:0.###},{4:0.###} 0 {5} 1 {6:0.###},{7:0.###} Z",
+                    cx, cy, x1, y1, r, largeArc, x2, y2);
+
+                var color = !string.IsNullOrWhiteSpace(item.ColorHex)
+                    ? item.ColorHex!
+                    : Palette[i % Palette.Length];
+
+                result.Add(new PieSlice(item.CategoryName, item.Amount, item.SharePercentage, color, path));
+                currentAngle += sweep;
+            }
+
+            return result;
+        }
+    }
+
+    private sealed record PieSlice(string Label, decimal Amount, double Percentage, string Color, string PathData);
+}

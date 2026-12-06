@@ -1,0 +1,308 @@
+@page "/budgets"
+@using SysnetMoney.Service.Budgets
+@using SysnetMoney.Service.Categories
+@using SysnetMoney.Types.Budgets
+@using SysnetMoney.Types.Categories
+@inject IBudgetService BudgetService
+@inject ICategoryService CategoryService
+
+<PageTitle>Presupuestos - Sysnet Money</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h3 class="mb-0">Presupuestos</h3>
+        <div class="text-body-secondary small">Control de límites mensuales por categoría en IndexedDB</div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <select class="form-select form-select-sm" style="width: auto;" @bind="_selectedMonth" @bind:after="LoadBudgetsAsync">
+            @for (var m = 1; m <= 12; m++)
+            {
+                var monthNum = m;
+                <option value="@monthNum">@GetMonthName(monthNum)</option>
+            }
+        </select>
+
+        <input type="number" class="form-control form-control-sm" style="width: 6.25rem;" min="2000" max="2100" @bind="_selectedYear" @bind:after="LoadBudgetsAsync" />
+
+        <button type="button" class="btn btn-primary btn-sm" @onclick="ToggleForm">
+            @(_showForm ? "Cancelar" : "+ Nuevo presupuesto")
+        </button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @_errorMessage
+        <button type="button" class="btn-close" @onclick='() => _errorMessage = null'></button>
+    </div>
+}
+
+@if (_showForm)
+{
+    <div class="card mb-4">
+        <div class="card-header fw-semibold">
+            @(_editingId.HasValue ? "Editar presupuesto" : "Nuevo presupuesto")
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Categoría</label>
+                    <select class="form-select" @bind="_categoryId">
+                        <option value="@Guid.Empty">Selecciona una categoría...</option>
+                        @foreach (var cat in _categories)
+                        {
+                            <option value="@cat.Id">@cat.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-2">
+                    <label class="form-label">Moneda</label>
+                    <input type="text" class="form-control" maxlength="5" @bind="_currencyCode" />
+                </div>
+
+                <div class="col-6 col-md-3">
+                    <label class="form-label">Límite mensual</label>
+                    <input type="number" step="0.01" min="0.01" class="form-control" @bind="_limitAmount" />
+                </div>
+
+                <div class="col-12 col-md-3">
+                    <label class="form-label">Notas (opcional)</label>
+                    <input type="text" class="form-control" @bind="_notes" />
+                </div>
+            </div>
+
+            <div class="mt-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" @onclick="ResetForm">Limpiar</button>
+                <button type="button" class="btn btn-primary" disabled="@_isSaving" @onclick="SaveBudgetAsync">
+                    @(_isSaving ? "Guardando..." : "Guardar presupuesto")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_isLoading)
+{
+    <div class="text-body-secondary py-4">Cargando presupuestos desde IndexedDB...</div>
+}
+else if (_progressList.Count == 0)
+{
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <div class="fw-semibold mb-1">No hay presupuestos para @GetMonthName(_selectedMonth) @_selectedYear</div>
+            <div class="text-body-secondary small mb-3">Define límites por categoría para monitorear tu gasto mensual.</div>
+            <button type="button" class="btn btn-primary" @onclick="ToggleForm">+ Crear presupuesto</button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var item in _progressList)
+        {
+            var barClass = item.UsagePercentage >= 100d
+                ? "bg-danger"
+                : item.UsagePercentage >= 80d
+                    ? "bg-warning"
+                    : "bg-success";
+            var clampedWidth = Math.Clamp(item.UsagePercentage, 0d, 100d);
+
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="card h-100">
+                    <div class="card-body d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div>
+                                    <h6 class="mb-0 fw-semibold">@item.CategoryName</h6>
+                                    <div class="small text-body-secondary">@GetMonthName(_selectedMonth) @_selectedYear · @item.CurrencyCode</div>
+                                </div>
+                                <span class="badge @(item.UsagePercentage >= 100d ? "text-bg-danger" : "text-bg-secondary")">
+                                    @item.UsagePercentage.ToString("0.#")%
+                                </span>
+                            </div>
+
+                            <div class="progress mb-3" style="height: 0.5rem;">
+                                <div class="progress-bar @barClass" role="progressbar" style="width: @clampedWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%;" aria-valuenow="@item.UsagePercentage" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-body-secondary">Gastado:</span>
+                                <span class="fw-semibold">@item.SpentAmount.ToString("N2") @item.CurrencyCode</span>
+                            </div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-body-secondary">Límite:</span>
+                                <span class="fw-semibold">@item.LimitAmount.ToString("N2") @item.CurrencyCode</span>
+                            </div>
+                            <div class="d-flex justify-content-between small">
+                                <span class="text-body-secondary">Disponible:</span>
+                                <span class="fw-semibold @(item.RemainingAmount < 0 ? "text-danger" : "text-success")">
+                                    @item.RemainingAmount.ToString("N2") @item.CurrencyCode
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 pt-2 border-top d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(item)">
+                                Editar
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => ArchiveBudgetAsync(item.BudgetId)">
+                                Archivar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<CategoryDto> _categories = new();
+    private List<BudgetDto> _budgets = new();
+    private List<BudgetProgressDto> _progressList = new();
+
+    private int _selectedYear = DateTime.Today.Year;
+    private int _selectedMonth = DateTime.Today.Month;
+
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _showForm;
+    private string? _errorMessage;
+
+    private Guid? _editingId;
+    private Guid _categoryId = Guid.Empty;
+    private string _currencyCode = "USD";
+    private decimal _limitAmount;
+    private string? _notes;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _categories = (await CategoryService.GetAllAsync()).ToList();
+            if (_categoryId == Guid.Empty && _categories.Count > 0)
+            {
+                _categoryId = _categories[0].Id;
+            }
+            await LoadBudgetsAsync();
+        }
+    }
+
+    private async Task LoadBudgetsAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            _budgets = (await BudgetService.GetByPeriodAsync(_selectedYear, _selectedMonth)).ToList();
+            _progressList = (await BudgetService.GetProgressAsync(_selectedYear, _selectedMonth)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error al cargar presupuestos: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleForm()
+    {
+        _showForm = !_showForm;
+        if (!_showForm)
+        {
+            ResetForm();
+        }
+    }
+
+    private void StartEdit(BudgetProgressDto progress)
+    {
+        var existing = _budgets.FirstOrDefault(b => b.Id == progress.BudgetId);
+        _editingId = progress.BudgetId;
+        _categoryId = progress.CategoryId;
+        _currencyCode = progress.CurrencyCode;
+        _limitAmount = progress.LimitAmount;
+        _notes = existing?.Notes;
+        _showForm = true;
+    }
+
+    private void ResetForm()
+    {
+        _editingId = null;
+        _categoryId = _categories.FirstOrDefault()?.Id ?? Guid.Empty;
+        _currencyCode = "USD";
+        _limitAmount = 0m;
+        _notes = null;
+    }
+
+    private async Task SaveBudgetAsync()
+    {
+        _isSaving = true;
+        _errorMessage = null;
+        try
+        {
+            if (_categoryId == Guid.Empty)
+            {
+                throw new ArgumentException("Selecciona una categoría para el presupuesto.");
+            }
+
+            if (_editingId.HasValue)
+            {
+                await BudgetService.UpdateAsync(new UpdateBudgetRequest(
+                    Id: _editingId.Value,
+                    CategoryId: _categoryId,
+                    CurrencyCode: _currencyCode,
+                    LimitAmount: _limitAmount,
+                    Year: _selectedYear,
+                    Month: _selectedMonth,
+                    Notes: _notes,
+                    IsArchived: false
+                ));
+            }
+            else
+            {
+                await BudgetService.CreateAsync(new CreateBudgetRequest(
+                    CategoryId: _categoryId,
+                    CurrencyCode: _currencyCode,
+                    LimitAmount: _limitAmount,
+                    Year: _selectedYear,
+                    Month: _selectedMonth,
+                    Notes: _notes
+                ));
+            }
+
+            ResetForm();
+            _showForm = false;
+            await LoadBudgetsAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task ArchiveBudgetAsync(Guid id)
+    {
+        _errorMessage = null;
+        try
+        {
+            await BudgetService.ArchiveAsync(id);
+            await LoadBudgetsAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+
+    private static string GetMonthName(int month)
+        => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(month);
+}

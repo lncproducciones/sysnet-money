@@ -1,0 +1,61 @@
+@using System.Globalization
+@using SysnetMoney.Types.Reports
+
+@if (Points.Count == 0)
+{
+    <div class="text-body-secondary small py-4 text-center">Sin datos de flujo de caja.</div>
+}
+else
+{
+    var maxValue = Math.Max(1m, Points.Max(p => Math.Max(p.Income, p.Expense)));
+    var inv = CultureInfo.InvariantCulture;
+
+    <div class="w-100">
+        <div class="d-flex gap-3 small mb-2">
+            <span class="d-flex align-items-center gap-1">
+                <span class="d-inline-block rounded-1" style="width: 10px; height: 10px; background-color: #2b8a3e;"></span>
+                Ingresos
+            </span>
+            <span class="d-flex align-items-center gap-1">
+                <span class="d-inline-block rounded-1" style="width: 10px; height: 10px; background-color: #e03131;"></span>
+                Gastos
+            </span>
+        </div>
+
+        <svg viewBox="0 0 520 210" class="w-100" style="max-height: 230px;" role="img" aria-label="Flujo de caja mensual">
+            <line x1="40" y1="170" x2="505" y2="170" stroke="#dee2e6" stroke-width="1" />
+
+            @{
+                var slotWidth = 450.0 / Points.Count;
+                var barWidth = Math.Max(10.0, Math.Min(22.0, slotWidth * 0.32));
+            }
+
+            @for (var i = 0; i < Points.Count; i++)
+            {
+                var pt = Points[i];
+                var slotX = 48.0 + i * slotWidth;
+                var incomeH = (double)(pt.Income / maxValue) * 140.0;
+                var expenseH = (double)(pt.Expense / maxValue) * 140.0;
+                var incY = 170.0 - incomeH;
+                var expY = 170.0 - expenseH;
+                var centerX = slotX + barWidth + 2.0;
+
+                <rect x="@slotX.ToString("0.##", inv)" y="@incY.ToString("0.##", inv)" width="@barWidth.ToString("0.##", inv)" height="@incomeH.ToString("0.##", inv)" fill="#2b8a3e" rx="2">
+                    <title>@pt.Label · Ingresos: @pt.Income.ToString("N2")</title>
+                </rect>
+
+                <rect x="@((slotX + barWidth + 4.0).ToString("0.##", inv))" y="@expY.ToString("0.##", inv)" width="@barWidth.ToString("0.##", inv)" height="@expenseH.ToString("0.##", inv)" fill="#e03131" rx="2">
+                    <title>@pt.Label · Gastos: @pt.Expense.ToString("N2")</title>
+                </rect>
+
+                <svg:text x="@centerX.ToString("0.##", inv)" y="190" text-anchor="middle" fill="#6c757d" font-size="11">
+                    @pt.Label
+                </svg:text>
+            }
+        </svg>
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<CashFlowPointDto> Points { get; set; } = Array.Empty<CashFlowPointDto>();
+}

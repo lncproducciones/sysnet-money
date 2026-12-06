@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es" data-coreui-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sysnet Money</title>
+    <base href="/" />
+
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#1f2937" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+
+    <link rel="stylesheet" href="css/coreui/coreui.min.css" />
+    <link rel="stylesheet" href="css/coreui/icons/free.min.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="SysnetMoney.Client.styles.css" />
+</head>
+<body>
+    <div id="app">
+        <div class="d-flex flex-column justify-content-center align-items-center vh-100 gap-3">
+            <img src="img/logo-money-web.png" alt="Sysnet Money" style="max-height: 64px;" />
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Cargando Sysnet Money...</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="blazor-error-ui" class="alert alert-danger d-none" role="alert">
+        Ha ocurrido un error inesperado.
+        <a href="" class="alert-link ms-2">Recargar</a>
+    </div>
+
+    <script src="js/indexedDb.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
+    <script src="js/coreui/coreui.bundle.min.js"></script>
+    <script src="js/theme.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('service-worker.js');
+        }
+    </script>
+</body>
+</html>

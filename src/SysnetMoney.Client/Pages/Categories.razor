@@ -1,0 +1,276 @@
+@page "/categories"
+@using SysnetMoney.Entities.Enums
+@using SysnetMoney.Service.Categories
+@using SysnetMoney.Types.Categories
+@inject ICategoryService CategoryService
+
+<PageTitle>Categorías - Sysnet Money</PageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h3 class="mb-0">Categorías</h3>
+        <div class="text-body-secondary small">Clasificación de ingresos y gastos en IndexedDB</div>
+    </div>
+    <button type="button" class="btn btn-primary" @onclick="ToggleForm">
+        @(_showForm ? "Cancelar" : "+ Nueva categoría")
+    </button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @_errorMessage
+        <button type="button" class="btn-close" @onclick='() => _errorMessage = null'></button>
+    </div>
+}
+
+@if (_showForm)
+{
+    <div class="card mb-4">
+        <div class="card-header fw-semibold">
+            @(_editingId.HasValue ? "Editar categoría" : "Nueva categoría")
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-12 col-md-5">
+                    <label class="form-label">Nombre</label>
+                    <input type="text" class="form-control" @bind="_name" placeholder="Ej. Alimentación, Servicios, Nómina..." />
+                </div>
+
+                <div class="col-12 col-md-3">
+                    <label class="form-label">Tipo</label>
+                    <select class="form-select" @bind="_kind">
+                        @foreach (var k in Enum.GetValues<CategoryKind>())
+                        {
+                            <option value="@k">@FormatKind(k)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Categoría padre (opcional)</label>
+                    <select class="form-select" @bind="_parentCategoryId">
+                        <option value="">Ninguna (raíz)</option>
+                        @foreach (var c in _categories.Where(x => x.Id != _editingId))
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-3">
+                    <label class="form-label">Color</label>
+                    <input type="color" class="form-control form-control-color w-100" @bind="_colorHex" />
+                </div>
+
+                <div class="col-6 col-md-4">
+                    <label class="form-label">Ícono / Etiqueta (opcional)</label>
+                    <input type="text" class="form-control" @bind="_icon" placeholder="Ej. cil-cart" />
+                </div>
+            </div>
+
+            <div class="mt-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" @onclick="ResetForm">Limpiar</button>
+                <button type="button" class="btn btn-primary" disabled="@_isSaving" @onclick="SaveCategoryAsync">
+                    @(_isSaving ? "Guardando..." : "Guardar categoría")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_isLoading)
+{
+    <div class="text-body-secondary py-4">Cargando categorías desde IndexedDB...</div>
+}
+else if (_categories.Count == 0)
+{
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <div class="fw-semibold mb-1">Aún no tienes categorías registradas</div>
+            <div class="text-body-secondary small mb-3">Crea categorías para organizar tus gastos, ingresos y presupuestos.</div>
+            <button type="button" class="btn btn-primary" @onclick="ToggleForm">+ Crear primera categoría</button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Categoría</th>
+                        <th>Tipo</th>
+                        <th>Categoría padre</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var cat in _categories)
+                    {
+                        var badgeColor = string.IsNullOrWhiteSpace(cat.ColorHex) ? "#6c757d" : cat.ColorHex;
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="d-inline-block rounded-circle" style="width: 12px; height: 12px; background-color: @badgeColor;"></span>
+                                    <span class="fw-semibold">@cat.Name</span>
+                                </div>
+                            </td>
+                            <td><span class="badge text-bg-secondary">@FormatKind(cat.Kind)</span></td>
+                            <td>@(cat.ParentCategoryName ?? "—")</td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary me-1" @onclick="() => StartEdit(cat)">
+                                    Editar
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => ArchiveCategoryAsync(cat.Id)">
+                                    Archivar
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private List<CategoryDto> _categories = new();
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _showForm;
+    private string? _errorMessage;
+
+    private Guid? _editingId;
+    private string _name = string.Empty;
+    private CategoryKind _kind = CategoryKind.Expense;
+    private Guid? _parentCategoryId;
+    private string _colorHex = "#321fdb";
+    private string? _icon;
+    private bool _isArchived;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadCategoriesAsync();
+        }
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            _categories = (await CategoryService.GetAllAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error al cargar categorías: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleForm()
+    {
+        _showForm = !_showForm;
+        if (!_showForm)
+        {
+            ResetForm();
+        }
+    }
+
+    private void StartEdit(CategoryDto cat)
+    {
+        _editingId = cat.Id;
+        _name = cat.Name;
+        _kind = cat.Kind;
+        _parentCategoryId = cat.ParentCategoryId;
+        _colorHex = string.IsNullOrWhiteSpace(cat.ColorHex) ? "#321fdb" : cat.ColorHex;
+        _icon = cat.Icon;
+        _isArchived = cat.IsArchived;
+        _showForm = true;
+    }
+
+    private void ResetForm()
+    {
+        _editingId = null;
+        _name = string.Empty;
+        _kind = CategoryKind.Expense;
+        _parentCategoryId = null;
+        _colorHex = "#321fdb";
+        _icon = null;
+        _isArchived = false;
+    }
+
+    private async Task SaveCategoryAsync()
+    {
+        _isSaving = true;
+        _errorMessage = null;
+        try
+        {
+            if (_editingId.HasValue)
+            {
+                await CategoryService.UpdateAsync(new UpdateCategoryRequest(
+                    Id: _editingId.Value,
+                    Name: _name,
+                    Kind: _kind,
+                    ParentCategoryId: _parentCategoryId,
+                    ColorHex: _colorHex,
+                    Icon: _icon,
+                    IsArchived: _isArchived
+                ));
+            }
+            else
+            {
+                await CategoryService.CreateAsync(new CreateCategoryRequest(
+                    Name: _name,
+                    Kind: _kind,
+                    ParentCategoryId: _parentCategoryId,
+                    ColorHex: _colorHex,
+                    Icon: _icon
+                ));
+            }
+
+            ResetForm();
+            _showForm = false;
+            await LoadCategoriesAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task ArchiveCategoryAsync(Guid id)
+    {
+        _errorMessage = null;
+        try
+        {
+            await CategoryService.ArchiveAsync(id);
+            await LoadCategoriesAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+
+    private static string FormatKind(CategoryKind kind) => kind switch
+    {
+        CategoryKind.Expense => "Gasto",
+        CategoryKind.Income => "Ingreso",
+        CategoryKind.Both => "Ambos",
+        _ => kind.ToString()
+    };
+}
