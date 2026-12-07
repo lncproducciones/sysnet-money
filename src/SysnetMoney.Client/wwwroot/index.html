@@ -1,44 +1,94 @@
 <!DOCTYPE html>
 <html lang="es" data-coreui-theme="light">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Sysnet Money</title>
-    <base href="/" />
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Sysnet Money</title>
+        <base href="/" />
 
-    <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="theme-color" content="#1f2937" />
-    <link rel="icon" type="image/png" href="favicon.png" />
-    <link rel="apple-touch-icon" href="icon-192.png" />
+        <link rel="manifest" href="manifest.webmanifest" />
+        <meta name="theme-color" content="#1f2937" />
+        <link rel="icon" type="image/png" href="favicon.png" />
+        <link rel="apple-touch-icon" href="icon-192.png" />
 
-    <link rel="stylesheet" href="css/coreui/coreui.min.css" />
-    <link rel="stylesheet" href="css/coreui/icons/free.min.css" />
-    <link rel="stylesheet" href="css/app.css" />
-    <link rel="stylesheet" href="SysnetMoney.Client.styles.css" />
-</head>
-<body>
-    <div id="app">
-        <div class="d-flex flex-column justify-content-center align-items-center vh-100 gap-3">
-            <img src="img/logo-money-web.png" alt="Sysnet Money" style="max-height: 64px;" />
-            <div class="spinner-border text-primary" role="status">
-                <span class="visually-hidden">Cargando Sysnet Money...</span>
+        <link rel="stylesheet" href="css/coreui/coreui.min.css" />
+        <link rel="stylesheet" href="css/coreui/icons/free.min.css" />
+        <link rel="stylesheet" href="css/app.css" />
+        <link rel="stylesheet" href="SysnetMoney.Client.styles.css" />
+    </head>
+    <body>
+        <div id="app">
+            <div class="d-flex flex-column justify-content-center align-items-center vh-100 gap-3 px-3 text-center">
+                <img src="img/favicon.png"
+                    alt="Cargando Sysnet Money..."
+                    style="max-width: 256px; max-height: 256px; width: auto; height: auto; object-fit: contain;" />
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Cargando Sysnet Money...</span>
+                </div>
             </div>
         </div>
-    </div>
 
-    <div id="blazor-error-ui" class="alert alert-danger d-none" role="alert">
-        Ha ocurrido un error inesperado.
-        <a href="" class="alert-link ms-2">Recargar</a>
-    </div>
+        <div id="blazor-error-ui" class="alert alert-danger d-none" role="alert">
+            Ha ocurrido un error inesperado.
+            <a href="" class="alert-link ms-2">Recargar</a>
+        </div>
 
-    <script src="js/indexedDb.js"></script>
-    <script src="_framework/blazor.webassembly.js"></script>
-    <script src="js/coreui/coreui.bundle.min.js"></script>
-    <script src="js/theme.js"></script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('service-worker.js');
-        }
-    </script>
-</body>
+        <script src="js/indexedDb.js"></script>
+        <script>
+            (async function () {
+                const fallbackSrc = "_framework/blazor.webassembly.js";
+                let scriptSrc = fallbackSrc;
+
+                try {
+                    const bootResponse = await fetch("_framework/blazor.boot.json", { cache: "no-store" });
+                    if (bootResponse.ok) {
+                        const bootData = await bootResponse.json();
+                        const candidates = Object.keys(bootData?.resources?.jsModuleNative || {})
+                            .concat(Object.keys(bootData?.resources?.jsModuleRuntime || {}))
+                            .concat(Object.keys(bootData?.resources?.extensions || {}));
+
+                        const matchedFile = candidates.find(name =>
+                            /^blazor\.webassembly(\.[a-z0-9]+)?\.js$/i.test(name)
+                        );
+
+                        if (matchedFile) {
+                            scriptSrc = `_framework/${matchedFile}`;
+                        }
+                    }
+                } catch (_) {
+                    // Continúa hacia el siguiente respaldo si blazor.boot.json no está disponible
+                }
+
+                if (scriptSrc === fallbackSrc) {
+                    try {
+                        const assetsResponse = await fetch("service-worker-assets.js", { cache: "no-store" });
+                        if (assetsResponse.ok) {
+                            const assetsText = await assetsResponse.text();
+                            const match = assetsText.match(/_framework\/(blazor\.webassembly\.[a-z0-9]+\.js)/i);
+                            if (match && match[1]) {
+                                scriptSrc = `_framework/${match[1]}`;
+                            }
+                        }
+                    } catch (_) {
+                        // Usa la ruta estándar como último recurso
+                    }
+                }
+
+                await new Promise((resolve, reject) => {
+                    const script = document.createElement("script");
+                    script.src = scriptSrc;
+                    script.onload = resolve;
+                    script.onerror = () => reject(new Error(`No se pudo cargar ${scriptSrc}`));
+                    document.body.appendChild(script);
+                });
+            })().catch(err => console.error(err));
+        </script>
+        <script src="js/coreui/coreui.bundle.min.js"></script>
+        <script src="js/theme.js"></script>
+        <script>
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('service-worker.js');
+            }
+        </script>
+    </body>
 </html>

@@ -1,0 +1,16 @@
+@namespace SysnetMoney.Client.Components
+
+<div class="sysnet-page-loader d-flex flex-column align-items-center justify-content-center py-5 text-center" role="status" aria-live="polite">
+    <img src="img/favicon.png"
+         alt="Cargando Sysnet Money..."
+         class="sysnet-loader-logo mb-3" />
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div class="text-body-secondary small">@Message</div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string? Message { get; set; } = "Cargando...";
+}

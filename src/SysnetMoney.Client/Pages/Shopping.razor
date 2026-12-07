@@ -1,0 +1,881 @@
+@page "/shopping"
+@using SysnetMoney.Client.Components
+@using SysnetMoney.Service.Accounts
+@using SysnetMoney.Service.Currencies
+@using SysnetMoney.Service.Payees
+@using SysnetMoney.Service.Shopping
+@using SysnetMoney.Types.Accounts
+@using SysnetMoney.Types.Currencies
+@using SysnetMoney.Types.Payees
+@using SysnetMoney.Types.Shopping
+@inject IShoppingListService ShoppingService
+@inject IAccountService AccountService
+@inject ICurrencyService CurrencyService
+@inject IPayeeService PayeeService
+
+<PageTitle>Lista de Mercado - Sysnet Money</PageTitle>
+
+<style>
+    @@media (max-width: 575.98px) {
+        .shopping-item-actions .btn {
+            padding: 0.25rem 0.5rem;
+            font-size: 0.78rem;
+        }
+    }
+</style>
+
+<div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 mb-4">
+    <div>
+        <h3 class="mb-0">Lista de Mercado</h3>
+        <div class="text-body-secondary small">Planifica compras, registra precios en tienda y asienta el gasto en IndexedDB</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button"
+                class="btn btn-success w-100 w-sm-auto"
+                disabled="@(_checkedItems.Count == 0 || _isCheckingOut)"
+                @onclick="OpenCheckoutModal">
+            Pagar (@_checkedItems.Count)
+        </button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show text-break" role="alert">
+        @_errorMessage
+        <button type="button" class="btn-close" @onclick='() => _errorMessage = null'></button>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(_infoMessage))
+{
+    <div class="alert alert-success alert-dismissible fade show text-break" role="alert">
+        @_infoMessage
+        <button type="button" class="btn-close" @onclick='() => _infoMessage = null'></button>
+    </div>
+}
+
+@if (_isLoading)
+{
+    <PageLoader Message="Cargando lista de mercado..." />
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-body-secondary small">Por comprar</div>
+                    <div class="fs-4 fw-bold mt-1">@_uncheckedItems.Count</div>
+                    <div class="small text-body-secondary mt-1">@_items.Count productos en total</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-body-secondary small">Seleccionados en tienda</div>
+                    <div class="fs-4 fw-bold text-primary mt-1">@_checkedItems.Count</div>
+                    <div class="small text-body-secondary mt-1">Listos para pagar</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-12 col-xl-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-body-secondary small">Total a pagar (@_primaryCurrency)</div>
+                    <div class="fs-4 fw-bold text-success mt-1 text-break">@FormatMoney(_consolidatedSelectedTotal, _primaryCurrency)</div>
+                    @if (_selectedTotalsByCurrency.Count > 1)
+                    {
+                        <div class="small text-body-secondary mt-1 text-break">
+                            @string.Join(" · ", _selectedTotalsByCurrency.Select(kv => FormatMoney(kv.Value, kv.Key)))
+                        </div>
+                    }
+                    else if (_selectedTotalsByCurrency.Count == 1)
+                    {
+                        var single = _selectedTotalsByCurrency.First();
+                        if (!string.Equals(single.Key, _primaryCurrency, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <div class="small text-body-secondary mt-1 text-break">@FormatMoney(single.Value, single.Key)</div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header fw-semibold">
+            @(_editingItemId.HasValue ? "Editar producto" : "Agregar producto a la lista")
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-5">
+                    <label class="form-label">Producto</label>
+                    <input type="text"
+                           class="form-control"
+                           @bind="_itemName"
+                           placeholder="Ej. Arroz, Leche, Pan, Café..." />
+                </div>
+
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Nota / presentación (opcional)</label>
+                    <input type="text"
+                           class="form-control"
+                           @bind="_itemNotes"
+                           placeholder="Ej. Paquete de 1 kg, entera..." />
+                </div>
+
+                <div class="col-12 col-md-3 d-flex gap-2">
+                    @if (_editingItemId.HasValue)
+                    {
+                        <button type="button" class="btn btn-outline-secondary w-50" @onclick="CancelEditItem">
+                            Cancelar
+                        </button>
+                    }
+                    <button type="button"
+                            class="btn btn-primary @(_editingItemId.HasValue ? "w-50" : "w-100")"
+                            disabled="@_isSavingItem"
+                            @onclick="SaveItemAsync">
+                        @(_isSavingItem ? "Guardando..." : (_editingItemId.HasValue ? "Guardar" : "+ Agregar"))
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (_selectingItem is not null)
+    {
+        var liveSubtotal = _selectQuantity * _selectUnitPrice;
+
+        <div class="card border-primary mb-4">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center gap-2">
+                <span class="fw-semibold text-break">Seleccionar producto: @_selectingItem.Name</span>
+                <button type="button" class="btn-close btn-close-white flex-shrink-0" @onclick="CancelSelectItem"></button>
+            </div>
+            <div class="card-body">
+                @if (!string.IsNullOrWhiteSpace(_selectingItem.Notes))
+                {
+                    <div class="small text-body-secondary mb-3 text-break">Nota: @_selectingItem.Notes</div>
+                }
+
+                <div class="row g-3">
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label">Cantidad</label>
+                        <input type="number"
+                               step="0.01"
+                               min="0.01"
+                               class="form-control"
+                               @bind="_selectQuantity"
+                               @bind:event="oninput" />
+                    </div>
+
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label">Precio unitario</label>
+                        <input type="number"
+                               step="0.01"
+                               min="0"
+                               class="form-control"
+                               @bind="_selectUnitPrice"
+                               @bind:event="oninput" />
+                    </div>
+
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label">Moneda</label>
+                        <select class="form-select" @bind="_selectCurrency">
+                            @foreach (var cur in _currencyCodes)
+                            {
+                                <option value="@cur">@cur</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2 mt-4 pt-3 border-top">
+                    <div class="text-break">
+                        <span class="text-body-secondary small">Subtotal del producto:</span>
+                        <span class="fs-5 fw-bold text-primary ms-2">@FormatMoney(liveSubtotal, _selectCurrency)</span>
+                    </div>
+                    <div class="d-flex flex-column flex-sm-row gap-2">
+                        <button type="button" class="btn btn-secondary" @onclick="CancelSelectItem">Cancelar</button>
+                        <button type="button"
+                                class="btn btn-primary"
+                                disabled="@_isConfirmingSelection"
+                                @onclick="ConfirmSelectItemAsync">
+                            @(_isConfirmingSelection ? "Confirmando..." : "Confirmar selección")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (_items.Count == 0)
+    {
+        <div class="card">
+            <div class="card-body text-center py-5">
+                <div class="fw-semibold mb-1">Tu lista de mercado está vacía</div>
+                <div class="text-body-secondary small">Agrega los productos que necesitas comprar para comenzar.</div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="list-group list-group-flush">
+                @foreach (var item in _items)
+                {
+                    var isBeingSelected = _selectingItem?.Id == item.Id;
+
+                    <div class="list-group-item py-3 @(item.IsChecked ? "bg-body-tertiary" : "")">
+                        <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-3">
+                            <div class="d-flex align-items-start gap-3 min-w-0">
+                                <input type="checkbox"
+                                       class="form-check-input mt-1 flex-shrink-0"
+                                       style="width: 1.2rem; height: 1.2rem; cursor: pointer;"
+                                       checked="@item.IsChecked"
+                                       disabled="@isBeingSelected"
+                                       @onchange="() => OnToggleItemCheckboxAsync(item)" />
+
+                                <div class="min-w-0 text-break">
+                                    <div class="fw-semibold @(item.IsChecked ? "text-decoration-line-through text-body-secondary" : "")">
+                                        @item.Name
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                    {
+                                        <div class="small text-body-secondary">@item.Notes</div>
+                                    }
+                                    @if (item.IsChecked)
+                                    {
+                                        <div class="small mt-1 d-flex flex-wrap align-items-center gap-1">
+                                            <span class="badge text-bg-primary">
+                                                @item.Quantity.ToString("0.##") × @FormatMoney(item.UnitPrice, item.CurrencyCode)
+                                            </span>
+                                            <span class="fw-semibold text-success">
+                                                = @FormatMoney(item.LineTotal, item.CurrencyCode)
+                                            </span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 shopping-item-actions flex-shrink-0">
+                                @if (!item.IsChecked)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary flex-fill flex-sm-grow-0"
+                                            @onclick="() => BeginSelectItem(item)">
+                                        Marcar / Precio
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary flex-fill flex-sm-grow-0"
+                                            @onclick="() => BeginSelectItem(item)">
+                                        Editar precio
+                                    </button>
+                                }
+
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        @onclick="() => BeginEditItem(item)">
+                                    Editar
+                                </button>
+
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-danger"
+                                        @onclick="() => DeleteItemAsync(item.Id)">
+                                    Eliminar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+}
+
+@if (_showCheckoutModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-fullscreen-sm-down">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-semibold">Pagar mercado y registrar gasto</h5>
+                    <button type="button" class="btn-close" @onclick="CloseCheckoutModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <div class="small text-body-secondary">Productos seleccionados: <strong>@_checkedItems.Count</strong></div>
+                            <div class="small text-body-secondary">Categoría: <strong>Mercado</strong> · Tipo: <strong>Gasto</strong></div>
+                        </div>
+                        <div class="text-start text-sm-end">
+                            <div class="small text-body-secondary">Total consolidado</div>
+                            <div class="fs-5 fw-bold text-success text-break">@FormatMoney(_consolidatedSelectedTotal, _primaryCurrency)</div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">Tienda / Comercio (Beneficiario)</label>
+                            <input type="text"
+                                   class="form-control"
+                                   list="shopping-stores-datalist"
+                                   @bind="_storeName"
+                                   placeholder="Ej. Automercado Central, Bodega..." />
+                            <datalist id="shopping-stores-datalist">
+                                @foreach (var payee in _payees)
+                                {
+                                    <option value="@payee.Name"></option>
+                                }
+                            </datalist>
+                            <div class="form-text">Si no existe, se registrará como nuevo beneficiario.</div>
+                        </div>
+
+                        <div class="col-6 col-md-3">
+                            <label class="form-label">Fecha</label>
+                            <input type="date" class="form-control" @bind="_checkoutDate" />
+                        </div>
+
+                        <div class="col-6 col-md-3">
+                            <label class="form-label">Referencia (opcional)</label>
+                            <input type="text" class="form-control" @bind="_checkoutReference" placeholder="Ej. Ticket #89" />
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2 mb-2">
+                        <label class="form-label mb-0 fw-semibold">Cuenta(s) con las que pagas</label>
+                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="AddPaymentSplit">
+                            + Agregar otra cuenta
+                        </button>
+                    </div>
+
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        @for (var i = 0; i < _paymentSplits.Count; i++)
+                        {
+                            var idx = i;
+                            var split = _paymentSplits[idx];
+                            var selectedAccount = _accounts.FirstOrDefault(a => a.Id == split.AccountId);
+                            var splitCurrency = selectedAccount?.CurrencyCode ?? _primaryCurrency;
+
+                            <div class="row g-2 align-items-center border rounded p-2">
+                                <div class="col-12 col-md-6">
+                                    <select class="form-select form-select-sm"
+                                            value="@split.AccountId"
+                                            @onchange="(e) => OnPaymentAccountChanged(idx, e.Value?.ToString())">
+                                        <option value="@Guid.Empty">Selecciona una cuenta...</option>
+                                        @foreach (var acc in _accounts)
+                                        {
+                                            <option value="@acc.Id">
+                                                @acc.Name (@FormatMoney(acc.CurrentBalance, acc.CurrencyCode))
+                                            </option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div class="col-8 col-md-4">
+                                    <div class="input-group input-group-sm">
+                                        <input type="number"
+                                               step="0.01"
+                                               min="0.01"
+                                               class="form-control"
+                                               @bind="split.Amount" />
+                                        <span class="input-group-text">@splitCurrency</span>
+                                    </div>
+                                </div>
+
+                                <div class="col-4 col-md-2 text-end">
+                                    @if (_paymentSplits.Count > 1)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger w-100 w-md-auto"
+                                                @onclick="() => RemovePaymentSplit(idx)">
+                                            Quitar
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2 small text-body-secondary pt-2 border-top">
+                        <div class="text-break">
+                            Asignado en cuentas:
+                            <strong class="text-body">@FormatMoney(_totalAssignedInPrimaryCurrency, _primaryCurrency)</strong>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   id="chkRemoveChecked"
+                                   @bind="_removeCheckedItems" />
+                            <label class="form-check-label" for="chkRemoveChecked">
+                                Quitar productos pagados de la lista
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer flex-column flex-sm-row gap-2">
+                    <button type="button" class="btn btn-secondary w-100 w-sm-auto" @onclick="CloseCheckoutModal">Cancelar</button>
+                    <button type="button"
+                            class="btn btn-success w-100 w-sm-auto"
+                            disabled="@_isCheckingOut"
+                            @onclick="ConfirmCheckoutAsync">
+                        @(_isCheckingOut ? "Registrando gasto..." : "Confirmar y pagar")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private sealed class EditablePaymentSplit
+    {
+        public Guid AccountId { get; set; }
+        public decimal Amount { get; set; }
+    }
+
+    private List<ShoppingListItemDto> _items = new();
+    private List<AccountDto> _accounts = new();
+    private List<PayeeDto> _payees = new();
+    private List<string> _currencyCodes = new() { "USD" };
+    private Dictionary<string, decimal> _ratesToUsd = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["USD"] = 1m
+    };
+
+    private string _primaryCurrency = "USD";
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private string? _infoMessage;
+
+    // Agregar / editar producto
+    private Guid? _editingItemId;
+    private string _itemName = string.Empty;
+    private string? _itemNotes;
+    private bool _isSavingItem;
+
+    // Seleccionar producto en tienda (cantidad + precio unitario + moneda)
+    private ShoppingListItemDto? _selectingItem;
+    private decimal _selectQuantity = 1m;
+    private decimal _selectUnitPrice;
+    private string _selectCurrency = "USD";
+    private bool _isConfirmingSelection;
+
+    // Checkout ("Pagar")
+    private bool _showCheckoutModal;
+    private bool _isCheckingOut;
+    private string _storeName = string.Empty;
+    private DateTime _checkoutDate = DateTime.Today;
+    private string? _checkoutReference;
+    private bool _removeCheckedItems = true;
+    private List<EditablePaymentSplit> _paymentSplits = new();
+
+    private List<ShoppingListItemDto> _uncheckedItems => _items.Where(i => !i.IsChecked).ToList();
+    private List<ShoppingListItemDto> _checkedItems => _items.Where(i => i.IsChecked).ToList();
+
+    private Dictionary<string, decimal> _selectedTotalsByCurrency => _checkedItems
+        .GroupBy(i => string.IsNullOrWhiteSpace(i.CurrencyCode) ? _primaryCurrency : i.CurrencyCode.ToUpperInvariant())
+        .ToDictionary(g => g.Key, g => g.Sum(x => x.LineTotal));
+
+    private decimal _consolidatedSelectedTotal => _checkedItems
+        .Sum(i => ConvertAmount(i.LineTotal, i.CurrencyCode, _primaryCurrency));
+
+    private decimal _totalAssignedInPrimaryCurrency => _paymentSplits
+        .Where(s => s.AccountId != Guid.Empty && s.Amount > 0m)
+        .Sum(s =>
+        {
+            var acc = _accounts.FirstOrDefault(a => a.Id == s.AccountId);
+            var cur = acc?.CurrencyCode ?? _primaryCurrency;
+            return ConvertAmount(s.Amount, cur, _primaryCurrency);
+        });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAllAsync();
+        }
+    }
+
+    private async Task LoadAllAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+        try
+        {
+            var currencies = (await CurrencyService.GetAllAsync()).ToList();
+            _ratesToUsd = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["USD"] = 1m
+            };
+
+            foreach (var cur in currencies)
+            {
+                if (!string.IsNullOrWhiteSpace(cur.Code) && cur.RateToUsd > 0m)
+                {
+                    _ratesToUsd[cur.Code.Trim().ToUpperInvariant()] = cur.RateToUsd;
+                }
+            }
+
+            _primaryCurrency = currencies.FirstOrDefault(c => c.IsDefault)?.Code?.ToUpperInvariant() ?? "USD";
+            _selectCurrency = _primaryCurrency;
+
+            _accounts = (await AccountService.GetAllAsync())
+                .Where(a => !a.IsClosed && !a.IsArchived)
+                .ToList();
+
+            _payees = (await PayeeService.GetAllAsync())
+                .Where(p => !p.IsArchived)
+                .ToList();
+
+            _currencyCodes = currencies
+                .Select(c => c.Code.ToUpperInvariant())
+                .Concat(_accounts.Select(a => a.CurrencyCode.ToUpperInvariant()))
+                .Append(_primaryCurrency)
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(c => c)
+                .ToList();
+
+            _items = (await ShoppingService.GetAllAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error al cargar la lista de mercado: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveItemAsync()
+    {
+        _isSavingItem = true;
+        _errorMessage = null;
+        try
+        {
+            if (_editingItemId.HasValue)
+            {
+                var current = _items.FirstOrDefault(i => i.Id == _editingItemId.Value);
+                if (current is not null)
+                {
+                    await ShoppingService.UpdateItemAsync(new UpdateShoppingItemRequest(
+                        Id: current.Id,
+                        Name: _itemName,
+                        Notes: _itemNotes,
+                        IsChecked: current.IsChecked,
+                        Quantity: current.Quantity,
+                        UnitPrice: current.UnitPrice,
+                        CurrencyCode: current.CurrencyCode
+                    ));
+                }
+                _editingItemId = null;
+            }
+            else
+            {
+                await ShoppingService.AddItemAsync(new CreateShoppingItemRequest(
+                    Name: _itemName,
+                    Notes: _itemNotes,
+                    Quantity: 1m,
+                    UnitPrice: 0m,
+                    CurrencyCode: _primaryCurrency
+                ));
+            }
+
+            _itemName = string.Empty;
+            _itemNotes = null;
+            _items = (await ShoppingService.GetAllAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _isSavingItem = false;
+        }
+    }
+
+    private void BeginEditItem(ShoppingListItemDto item)
+    {
+        _selectingItem = null;
+        _editingItemId = item.Id;
+        _itemName = item.Name;
+        _itemNotes = item.Notes;
+    }
+
+    private void CancelEditItem()
+    {
+        _editingItemId = null;
+        _itemName = string.Empty;
+        _itemNotes = null;
+    }
+
+    private async Task OnToggleItemCheckboxAsync(ShoppingListItemDto item)
+    {
+        _errorMessage = null;
+        try
+        {
+            if (item.IsChecked)
+            {
+                await ShoppingService.UncheckItemAsync(item.Id);
+                _items = (await ShoppingService.GetAllAsync()).ToList();
+            }
+            else
+            {
+                BeginSelectItem(item);
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+
+    private void BeginSelectItem(ShoppingListItemDto item)
+    {
+        _editingItemId = null;
+        _selectingItem = item;
+        _selectQuantity = item.Quantity > 0m ? item.Quantity : 1m;
+        _selectUnitPrice = item.UnitPrice;
+        _selectCurrency = string.IsNullOrWhiteSpace(item.CurrencyCode) ? _primaryCurrency : item.CurrencyCode;
+    }
+
+    private void CancelSelectItem()
+    {
+        _selectingItem = null;
+    }
+
+    private async Task ConfirmSelectItemAsync()
+    {
+        if (_selectingItem is null)
+        {
+            return;
+        }
+
+        _isConfirmingSelection = true;
+        _errorMessage = null;
+        try
+        {
+            await ShoppingService.SelectItemAsync(new SelectShoppingItemRequest(
+                Id: _selectingItem.Id,
+                Quantity: _selectQuantity,
+                UnitPrice: _selectUnitPrice,
+                CurrencyCode: _selectCurrency
+            ));
+
+            _selectingItem = null;
+            _items = (await ShoppingService.GetAllAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _isConfirmingSelection = false;
+        }
+    }
+
+    private async Task DeleteItemAsync(Guid id)
+    {
+        _errorMessage = null;
+        try
+        {
+            if (_selectingItem?.Id == id)
+            {
+                _selectingItem = null;
+            }
+            if (_editingItemId == id)
+            {
+                CancelEditItem();
+            }
+
+            await ShoppingService.DeleteItemAsync(id);
+            _items = (await ShoppingService.GetAllAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+    }
+
+    private void OpenCheckoutModal()
+    {
+        if (_checkedItems.Count == 0)
+        {
+            _errorMessage = "Selecciona al menos un producto con su cantidad y precio antes de pagar.";
+            return;
+        }
+
+        _errorMessage = null;
+        _storeName = string.Empty;
+        _checkoutDate = DateTime.Today;
+        _checkoutReference = null;
+        _removeCheckedItems = true;
+
+        var defaultAccount = _accounts.FirstOrDefault(a =>
+                                 string.Equals(a.CurrencyCode, _primaryCurrency, StringComparison.OrdinalIgnoreCase))
+                             ?? _accounts.FirstOrDefault();
+
+        var defaultAccId = defaultAccount?.Id ?? Guid.Empty;
+        var defaultAccCurrency = defaultAccount?.CurrencyCode ?? _primaryCurrency;
+        var initialAmount = ConvertAmount(_consolidatedSelectedTotal, _primaryCurrency, defaultAccCurrency);
+
+        _paymentSplits = new List<EditablePaymentSplit>
+        {
+            new()
+            {
+                AccountId = defaultAccId,
+                Amount = Math.Round(initialAmount, 2)
+            }
+        };
+
+        _showCheckoutModal = true;
+    }
+
+    private void CloseCheckoutModal()
+    {
+        _showCheckoutModal = false;
+    }
+
+    private void AddPaymentSplit()
+    {
+        var fallbackAccount = _accounts.FirstOrDefault(a =>
+                                  !_paymentSplits.Any(p => p.AccountId == a.Id))
+                              ?? _accounts.FirstOrDefault();
+
+        var accId = fallbackAccount?.Id ?? Guid.Empty;
+        var accCur = fallbackAccount?.CurrencyCode ?? _primaryCurrency;
+        var remainingInPrimary = Math.Max(0m, _consolidatedSelectedTotal - _totalAssignedInPrimaryCurrency);
+        var remainingInAccCur = ConvertAmount(remainingInPrimary, _primaryCurrency, accCur);
+
+        _paymentSplits.Add(new EditablePaymentSplit
+        {
+            AccountId = accId,
+            Amount = Math.Round(remainingInAccCur, 2)
+        });
+    }
+
+    private void RemovePaymentSplit(int index)
+    {
+        if (index >= 0 && index < _paymentSplits.Count && _paymentSplits.Count > 1)
+        {
+            _paymentSplits.RemoveAt(index);
+        }
+    }
+
+    private void OnPaymentAccountChanged(int index, string? newAccountIdValue)
+    {
+        if (index < 0 || index >= _paymentSplits.Count)
+        {
+            return;
+        }
+
+        var split = _paymentSplits[index];
+        var oldAcc = _accounts.FirstOrDefault(a => a.Id == split.AccountId);
+        var oldCur = oldAcc?.CurrencyCode ?? _primaryCurrency;
+
+        var newAccId = Guid.TryParse(newAccountIdValue, out var parsed) ? parsed : Guid.Empty;
+        var newAcc = _accounts.FirstOrDefault(a => a.Id == newAccId);
+        var newCur = newAcc?.CurrencyCode ?? _primaryCurrency;
+
+        if (split.Amount > 0m && !string.Equals(oldCur, newCur, StringComparison.OrdinalIgnoreCase))
+        {
+            split.Amount = Math.Round(ConvertAmount(split.Amount, oldCur, newCur), 2);
+        }
+
+        split.AccountId = newAccId;
+    }
+
+    private async Task ConfirmCheckoutAsync()
+    {
+        _isCheckingOut = true;
+        _errorMessage = null;
+        _infoMessage = null;
+        try
+        {
+            var splitRequests = _paymentSplits
+                .Where(s => s.AccountId != Guid.Empty && s.Amount > 0m)
+                .Select(s =>
+                {
+                    var acc = _accounts.FirstOrDefault(a => a.Id == s.AccountId);
+                    return new ShoppingPaymentSplitRequest(
+                        AccountId: s.AccountId,
+                        Amount: s.Amount,
+                        CurrencyCode: acc?.CurrencyCode ?? _primaryCurrency
+                    );
+                })
+                .ToList();
+
+            var result = await ShoppingService.CheckoutAsync(new CheckoutShoppingListRequest(
+                StoreName: _storeName,
+                Date: _checkoutDate,
+                Reference: _checkoutReference,
+                IsReconciled: false,
+                Payments: splitRequests,
+                RemoveCheckedItems: _removeCheckedItems
+            ));
+
+            _showCheckoutModal = false;
+            _items = (await ShoppingService.GetAllAsync()).ToList();
+            _accounts = (await AccountService.GetAllAsync())
+                .Where(a => !a.IsClosed && !a.IsArchived)
+                .ToList();
+            _payees = (await PayeeService.GetAllAsync())
+                .Where(p => !p.IsArchived)
+                .ToList();
+
+            _infoMessage = $"Gasto registrado en '{result.PayeeName}' (Categoría: {result.CategoryName}) con {result.TransactionsCreatedCount} movimiento(s) en el libro mayor.";
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _isCheckingOut = false;
+        }
+    }
+
+    private decimal ConvertAmount(decimal amount, string fromCurrency, string toCurrency)
+    {
+        if (amount == 0m || string.Equals(fromCurrency, toCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            return amount;
+        }
+
+        var fromRate = GetRateToUsd(fromCurrency);
+        var toRate = GetRateToUsd(toCurrency);
+
+        if (fromRate <= 0m || toRate <= 0m)
+        {
+            return amount;
+        }
+
+        return (amount / fromRate) * toRate;
+    }
+
+    private decimal GetRateToUsd(string currencyCode)
+    {
+        if (string.IsNullOrWhiteSpace(currencyCode))
+        {
+            return 1m;
+        }
+
+        return _ratesToUsd.TryGetValue(currencyCode.Trim().ToUpperInvariant(), out var rate) && rate > 0m
+            ? rate
+            : 1m;
+    }
+
+    private static string FormatMoney(decimal amount, string currencyCode)
+        => $"{amount:N2} {currencyCode}";
+}

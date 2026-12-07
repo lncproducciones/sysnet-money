@@ -1,0 +1,25 @@
+.sysnet-loader-logo {
+    max-width: 256px;
+    max-height: 256px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    animation: sysnetPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes sysnetPulse {
+    0%, 100% {
+        transform: scale(0.96);
+        opacity: 0.85;
+    }
+    50% {
+        transform: scale(1.03);
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sysnet-loader-logo {
+        animation: none;
+    }
+}

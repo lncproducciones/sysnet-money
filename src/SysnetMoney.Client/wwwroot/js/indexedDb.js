@@ -1,6 +1,6 @@
 window.sysnetDb = {
     dbName: 'SysnetMoneyDb',
-    version: 3,
+    version: 4,
     _db: null,
 
     open: function () {
@@ -66,6 +66,13 @@ window.sysnetDb = {
                     store.createIndex('month', 'month', { unique: false });
                     store.createIndex('currencyCode', 'currencyCode', { unique: false });
                 }
+
+                if (!db.objectStoreNames.contains('shoppingItems')) {
+                    const store = db.createObjectStore('shoppingItems', { keyPath: 'id' });
+                    store.createIndex('isChecked', 'isChecked', { unique: false });
+                    store.createIndex('currencyCode', 'currencyCode', { unique: false });
+                    store.createIndex('sortOrder', 'sortOrder', { unique: false });
+                }
             };
 
             request.onsuccess = (event) => {
@@ -119,6 +126,10 @@ window.sysnetDb = {
         });
     },
 
+    put: async function (storeName, item) {
+        return this.upsert(storeName, item);
+    },
+
     upsertMany: async function (storeName, items) {
         await this.open();
         return new Promise((resolve, reject) => {
@@ -144,6 +155,10 @@ window.sysnetDb = {
             request.onsuccess = () => resolve(true);
             request.onerror = (e) => reject(e.target.error ? e.target.error.message : 'Error al eliminar registro.');
         });
+    },
+
+    delete: async function (storeName, id) {
+        return this.deleteById(storeName, id);
     },
 
     clearStore: async function (storeName) {

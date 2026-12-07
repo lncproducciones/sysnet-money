@@ -1,0 +1,412 @@
+@page "/install"
+@layout EmptyLayout
+@using System.Globalization
+
+<PageTitle>Instalar Sysnet Money | Tienda de Aplicaciones LNC</PageTitle>
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#321fdb" />
+    <meta name="description" content="Instala Sysnet Money como Aplicación Web Progresiva (PWA) en tu computadora, teléfono o tablet para gestionar tus finanzas personales sin conexión." />
+
+    <!-- Favicon, Apple Touch Icon y Manifiesto oficial -->
+    <link rel="icon" type="image/png" href="https://money.sysnet.app/favicon.png" />
+    <link rel="apple-touch-icon" href="https://money.sysnet.app/favicon.png" />
+    <link rel="manifest" href="/manifest.json" />
+
+    <!-- Open Graph para compartir enlace de instalación directa -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tienda de Aplicaciones LNC" />
+    <meta property="og:title" content="Instalar Sysnet Money (PWA)" />
+    <meta property="og:description" content="Gestiona tus cuentas, movimientos, presupuestos y lista de mercado sin conexión." />
+    <meta property="og:image" content="https://money.sysnet.app/favicon.png" />
+
+    <!-- CoreUI 5 CSS & Font Awesome -->
+    <link href="https://cdn.jsdelivr.net/npm/@@coreui/coreui@@5.2.0/dist/css/coreui.min.css" rel="stylesheet" crossorigin="anonymous">
+    <script src="https://kit.fontawesome.com/bc0eeb0878.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --lnc-blue: #1648a8;
+            --lnc-purple: #8b2fc9;
+            --lnc-gradient: linear-gradient(135deg, #103783 0%, #3b38a0 52%, #8b2fc9 100%);
+            --money-gradient: linear-gradient(135deg, #1b1464 0%, #321fdb 55%, #6610f2 100%);
+        }
+
+        body {
+            background-color: #f4f6fa;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            color: #1e293b;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header estilo Launcher LNC */
+        .store-header {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        /* Tarjeta Principal de Instalación */
+        .install-card {
+            max-width: 680px;
+            width: 100%;
+            border-radius: 1.5rem;
+            overflow: hidden;
+        }
+
+        /* Icono Squircle */
+        .pwa-icon-box {
+            width: 108px;
+            height: 108px;
+            border-radius: 26px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 12px 28px rgba(50, 31, 219, 0.22);
+            overflow: hidden;
+            position: relative;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+        }
+
+        .pwa-icon-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Botón Instalar (Azul-Púrpura LNC) */
+        .btn-install-lnc {
+            background: var(--lnc-gradient);
+            border: none;
+            color: #ffffff;
+            font-weight: 600;
+            border-radius: 0.85rem;
+            transition: filter 0.2s ease, transform 0.15s ease;
+        }
+
+        .btn-install-lnc:hover {
+            filter: brightness(1.08);
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        /* Botón Abrir App (Esmeralda) */
+        .btn-launch-lnc {
+            background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+            border: none;
+            color: #ffffff;
+            font-weight: 600;
+            border-radius: 0.85rem;
+            transition: filter 0.2s ease, transform 0.15s ease;
+        }
+
+        .btn-launch-lnc:hover {
+            filter: brightness(1.06);
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        /* Pasos de instalación manual */
+        .step-number {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--money-gradient);
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 0.85rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. HEADER SUPERIOR COHERENTE CON TIENDA DE APLICACIONES LNC -->
+    <header class="store-header sticky-top py-2">
+        <div class="container-xl d-flex align-items-center justify-content-between gap-3">
+            <!-- Identidad del Ecosistema LNC Store -->
+            <a href="https://www.lncproducciones.com/apps/pwastore" class="d-flex align-items-center gap-2 text-decoration-none">
+                <img src="https://prepanel.lncproducciones.com/apps/store_favicon.png"
+                     onerror="this.style.display='none'; document.getElementById('lncBadgeFallback').classList.remove('d-none');"
+                     alt="Tienda de Aplicaciones LNC"
+                     style="width: 38px; height: 38px;" class="rounded-3 shadow-sm" />
+                <div id="lncBadgeFallback" class="d-none rounded-3 d-flex align-items-center justify-content-center text-white fw-bold shadow-sm"
+                     style="width: 38px; height: 38px; background: var(--lnc-gradient); font-size: 0.8rem;">
+                    LNC
+                </div>
+                <div class="lh-1">
+                    <span class="fw-bold text-dark d-block" style="font-size: 0.95rem;">Tienda de Aplicaciones LNC</span>
+                    <small class="text-body-secondary" style="font-size: 0.75rem;">Asistente Oficial de Instalación PWA</small>
+                </div>
+            </a>
+
+            <!-- Enlace al Catálogo Completo -->
+            <a href="https://www.lncproducciones.com/apps/pwastore" class="btn btn-light border rounded-pill px-3 py-2 small fw-semibold text-dark">
+                <i class="fa-solid fa-grid-2 text-primary me-1"></i>
+                <span class="d-none d-sm-inline">Ver más apps LNC</span>
+                <span class="d-inline d-sm-none">Tienda</span>
+            </a>
+        </div>
+    </header>
+
+    <!-- 2. CONTENIDO CENTRAL: ASISTENTE DE INSTALACIÓN SYSNET MONEY -->
+    <main class="container-xl flex-grow-1 d-flex align-items-center justify-content-center py-4 py-md-5">
+        <div class="card border-0 shadow-lg bg-white install-card">
+            <!-- Franja superior corporativa -->
+            <div style="height: 6px; background: var(--money-gradient);"></div>
+
+            <div class="card-body p-4 p-md-5 text-center">
+
+                <!-- Icono Squircle -->
+                <div id="pwaIconBox" class="pwa-icon-box mb-3">
+                    <img id="pwaIconImg" src="https://money.sysnet.app/favicon.png"
+                         onerror="this.onerror=null; this.src='/favicon.png';"
+                         alt="Icono oficial de Sysnet Money" />
+                </div>
+
+                <!-- Logotipo horizontal de Sysnet Money -->
+                <div class="mb-2">
+                    <img src="https://money.sysnet.app/img/logo-money-web.png"
+                         onerror="this.style.display='none'; document.getElementById('moneyTextFallback').classList.remove('d-none');"
+                         alt="Sysnet Money"
+                         style="height: 40px; width: auto;" />
+                    <h1 id="moneyTextFallback" class="h2 fw-bold text-dark mb-0 d-none">Sysnet Money</h1>
+                </div>
+
+                <!-- Badge de Verificación -->
+                <div class="mb-3">
+                    <span class="badge bg-primary-subtle text-primary fw-semibold px-3 py-1 rounded-pill">
+                        <i class="fa-solid fa-shield-halved me-1"></i>Aplicación Web Progresiva Verificada
+                    </span>
+                </div>
+
+                <p class="text-primary fw-semibold small mb-2">
+                    LNC Producciones &bull; <span class="text-body-secondary fw-normal">Finanzas Personales Offline-First</span>
+                </p>
+
+                <p class="text-body-secondary mx-auto mb-4" style="max-width: 520px;">
+                    Instala <strong>Sysnet Money</strong> en tu computadora, teléfono o tablet para controlar tus cuentas multimoneda, presupuestos y lista de mercado con respaldo local en IndexedDB.
+                </p>
+
+                <!-- ESTADO A: BOTÓN DE INSTALACIÓN DIRECTA (Chrome / Edge / Android / Desktop) -->
+                <div id="stateReadyToInstall" class="mb-4">
+                    <div class="d-grid gap-2 mx-auto" style="max-width: 420px;">
+                        <button type="button" id="btnTriggerInstall" class="btn btn-install-lnc btn-lg py-3 shadow-sm">
+                            <i class="fa-solid fa-download me-2"></i>Instalar Sysnet Money
+                        </button>
+
+                        <a href="/" id="btnOpenWebVersion" class="btn btn-light border fw-semibold py-2 rounded-3 text-secondary">
+                            <i class="fa-solid fa-arrow-up-right-from-square me-1"></i>Continuar en el navegador web
+                        </a>
+                    </div>
+                </div>
+
+                <!-- ESTADO B: YA INSTALADA / EJECUTÁNDOSE EN MODO STANDALONE -->
+                <div id="stateAlreadyInstalled" class="d-none mb-4">
+                    <div class="alert alert-success border-0 rounded-4 py-3 px-4 mx-auto mb-3" style="max-width: 460px;">
+                        <i class="fa-solid fa-circle-check fa-lg me-2"></i>
+                        <strong>¡Sysnet Money está instalado!</strong> Ya puedes abrirlo directamente desde tu pantalla de inicio o menú de aplicaciones.
+                    </div>
+                    <div class="d-grid gap-2 mx-auto" style="max-width: 420px;">
+                        <a href="/" id="btnLaunchInstalledApp" class="btn btn-launch-lnc btn-lg py-3 shadow-sm">
+                            <i class="fa-solid fa-play me-2"></i>Abrir Sysnet Money
+                        </a>
+                    </div>
+                </div>
+
+                <!-- GUÍA VISUAL ADAPTADA AL DISPOSITIVO DETECTADO (iOS / Safari / Android / Desktop) -->
+                <div id="manualInstructionsBox" class="bg-light rounded-4 p-4 text-start border mb-4">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h2 class="h6 fw-bold text-dark mb-0" id="guideTitle">
+                            <i class="fa-solid fa-mobile-screen-button text-primary me-2"></i>Instrucciones de instalación
+                        </h2>
+                        <span class="badge bg-white text-secondary border rounded-pill" id="detectedOsBadge">Dispositivo detectado</span>
+                    </div>
+
+                    <!-- Pasos dinámicos según SO/Navegador -->
+                    <div id="guideStepsContainer" class="d-flex flex-column gap-3 small text-body-secondary"></div>
+                </div>
+
+                <!-- Cinta de Ventajas PWA -->
+                <div class="row g-2 text-center pt-3 border-top small text-body-secondary">
+                    <div class="col-4">
+                        <i class="fa-solid fa-wifi-slash text-primary d-block fs-5 mb-1"></i>
+                        <span>Funciona Offline</span>
+                    </div>
+                    <div class="col-4">
+                        <i class="fa-solid fa-coins text-success d-block fs-5 mb-1"></i>
+                        <span>Multimoneda</span>
+                    </div>
+                    <div class="col-4">
+                        <i class="fa-solid fa-database text-info d-block fs-5 mb-1"></i>
+                        <span>Datos Locales</span>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- 3. FOOTER CORPORATIVO -->
+    <footer class="py-4 border-top bg-white mt-auto">
+        <div class="container-xl d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-2">
+                <img src="https://prepanel.lncproducciones.com/apps/store_favicon.png" onerror="this.style.display='none'" alt="LNC" style="width: 24px; height: 24px;" class="rounded-2" />
+                <span class="small text-body-secondary">
+                    &copy; @DateTime.Now.Year <strong>LNC Producciones</strong> &bull; Ecosistema de Aplicaciones Web (PWA)
+                </span>
+            </div>
+            <div class="d-flex align-items-center gap-3 small">
+                <a href="https://www.lncproducciones.com/" target="_blank" rel="noopener" class="text-decoration-none text-body-secondary">Sitio Oficial</a>
+                <a href="https://www.lncproducciones.com/apps/pwastore" class="text-decoration-none text-body-secondary">Tienda LNC</a>
+                <a href="https://concd.me/support" target="_blank" rel="noopener" class="text-decoration-none text-body-secondary">Soporte</a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- CoreUI 5 Bundle JS -->
+    <script src="https://cdn.jsdelivr.net/npm/@@coreui/coreui@@5.2.0/dist/js/coreui.bundle.min.js" crossorigin="anonymous"></script>
+
+    <script>
+        (function () {
+            const APP_ID = "sysnet-money";
+            const APP_NAME = "Sysnet Money";
+
+            // Registrar el Service Worker para habilitar criterios de instalabilidad PWA y soporte offline
+            if ("serviceWorker" in navigator) {
+                window.addEventListener("load", () => {
+                    navigator.serviceWorker.register("/sw.js").catch((err) => {
+                        console.debug("No se pudo registrar sw.js:", err);
+                    });
+                });
+            }
+
+            // Persistencia compartida con LNC Store Launcher
+            const STORAGE_KEY = "lnc_installed_pwas_v1";
+            function registerLocalInstallation() {
+                try {
+                    const list = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
+                    list.add(APP_ID);
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify([...list]));
+                } catch (e) {}
+            }
+
+            // Detección de plataforma y navegador
+            const ua = navigator.userAgent || "";
+            const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+            const isAndroid = /Android/i.test(ua);
+            const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+            const stateReadyEl = document.getElementById("stateReadyToInstall");
+            const stateInstalledEl = document.getElementById("stateAlreadyInstalled");
+            const manualBoxEl = document.getElementById("manualInstructionsBox");
+            const osBadgeEl = document.getElementById("detectedOsBadge");
+            const stepsContainer = document.getElementById("guideStepsContainer");
+            const btnTriggerInstall = document.getElementById("btnTriggerInstall");
+
+            let deferredPrompt = null;
+
+            function renderManualSteps() {
+                if (isIOS) {
+                    osBadgeEl.innerHTML = `<i class="fa-brands fa-apple me-1"></i>iPhone / iPad (Safari)`;
+                    stepsContainer.innerHTML = `
+                        <div class="d-flex align-items-start gap-3">
+                            <span class="step-number">1</span>
+                            <div>Toca el botón <strong>Compartir</strong> <span class="badge bg-white text-dark border"><i class="fa-solid fa-arrow-up-from-bracket"></i></span> en la barra inferior o superior de Safari.</div>
+                        </div>
+                        <div class="d-flex align-items-start gap-3">
+                            <span class="step-number">2</span>
+                            <div>Desliza hacia abajo en el menú y selecciona <strong>"Añadir a pantalla de inicio"</strong> <span class="badge bg-white text-dark border"><i class="fa-regular fa-square-plus"></i></span>.</div>
+                        </div>
+                        <div class="d-flex align-items-start gap-3">
+                            <span class="step-number">3</span>
+                            <div>Pulsa <strong>"Añadir"</strong> en la esquina superior derecha para crear el acceso directo de <strong>${APP_NAME}</strong>.</div>
+                        </div>
+                    `;
+                } else if (isAndroid) {
+                    osBadgeEl.innerHTML = `<i class="fa-brands fa-android text-success me-1"></i>Android`;
+                    stepsContainer.innerHTML = `
+                        <div class="d-flex align-items-start gap-3">
+                            <span class="step-number">1</span>
+                            <div>Pulsa el botón <strong>"Instalar ${APP_NAME}"</strong> de arriba si aparece disponible.</div>
+                        </div>
+                        <div class="d-flex align-items-start gap-3">
+                            <span class="step-number">2</span>
+                            <div>Si no se abre el cuadro automático, toca el menú <strong><i class="fa-solid fa-ellipsis-vertical"></i></strong> de Chrome y elige <strong>"Instalar aplicación"</strong> o <strong>"Añadir a pantalla de inicio"</strong>.</div>
+                        </div>
+                    `;
+                } else {
+                    osBadgeEl.innerHTML = `<i class="fa-solid fa-desktop text-primary me-1"></i>Escritorio (PC / Mac)`;
+                    stepsContainer.innerHTML = `
+                        <div class="d-flex align-items-start gap-3">
+                            <span class="step-number">1</span>
+                            <div>Haz clic en el botón <strong>"Instalar ${APP_NAME}"</strong> o busca el icono de instalación <span class="badge bg-white text-dark border"><i class="fa-solid fa-download"></i></span> en el extremo derecho de la barra de direcciones.</div>
+                        </div>
+                        <div class="d-flex align-items-start gap-3">
+                            <span class="step-number">2</span>
+                            <div>Confirma haciendo clic en <strong>"Instalar"</strong> para abrir <strong>${APP_NAME}</strong> en su propia ventana independiente.</div>
+                        </div>
+                    `;
+                }
+            }
+
+            function showInstalledUI() {
+                registerLocalInstallation();
+                stateReadyEl.classList.add("d-none");
+                manualBoxEl.classList.add("d-none");
+                stateInstalledEl.classList.remove("d-none");
+            }
+
+            // Si ya se abrió en modo app instalada (standalone)
+            if (isStandalone) {
+                showInstalledUI();
+            } else {
+                renderManualSteps();
+                if (isIOS) {
+                    btnTriggerInstall.classList.add("d-none");
+                }
+            }
+
+            // Capturar evento nativo de instalación PWA (Chrome, Edge, Brave, Samsung Internet)
+            window.addEventListener("beforeinstallprompt", (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+                btnTriggerInstall.classList.remove("d-none");
+            });
+
+            async function handleInstallAction() {
+                if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    const { outcome } = await deferredPrompt.userChoice;
+                    if (outcome === "accepted") {
+                        deferredPrompt = null;
+                        showInstalledUI();
+                    }
+                } else {
+                    manualBoxEl.classList.add("border-primary", "shadow-sm");
+                    manualBoxEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                }
+            }
+
+            btnTriggerInstall.addEventListener("click", handleInstallAction);
+
+            // Evento oficial cuando el navegador completa la instalación
+            window.addEventListener("appinstalled", () => {
+                showInstalledUI();
+            });
+        })();
+    </script>
+</body>
+</html>

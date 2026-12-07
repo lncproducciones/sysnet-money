@@ -33,18 +33,39 @@
   ],
   "screenshots": [
     {
-      "src": "screenshots/desktop-home.png",
+      "src": "screenshots/sysnet-money-main-desktop.png",
       "sizes": "1280x720",
       "type": "image/png",
       "form_factor": "wide",
       "label": "Panel principal de Sysnet Money en escritorio"
     },
     {
-      "src": "screenshots/mobile-home.png",
+      "src": "screenshots/sysnet-money-main-mobile.png",
       "sizes": "390x844",
       "type": "image/png",
       "form_factor": "narrow",
       "label": "Vista móvil de Sysnet Money"
+    },
+    {
+      "src": "screenshots/sysnet-money-reports-desktop.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Reportes en escritorio"
+    },
+    {
+      "src": "screenshots/sysnet-money-reports-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Vista móvil de Sysnet Money"
+    },
+    {
+      "src": "screenshots/sysnet-money-shopping-mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Haga su mercado con Sysnet Money"
     }
   ]
 }

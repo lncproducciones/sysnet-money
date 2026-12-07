@@ -1,4 +1,5 @@
 @page "/accounts"
+@using SysnetMoney.Client.Components
 @using SysnetMoney.Entities.Enums
 @using SysnetMoney.Service.Accounts
 @using SysnetMoney.Service.Currencies
@@ -9,14 +10,40 @@
 
 <PageTitle>Cuentas - Sysnet Money</PageTitle>
 
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+<style>
+    .accounts-url-link {
+        display: inline-block;
+        max-width: 170px;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
+    @@media (max-width: 575.98px) {
+        .accounts-table th,
+        .accounts-table td {
+            padding: 0.5rem 0.45rem;
+            font-size: 0.85rem;
+        }
+
+        .accounts-url-link {
+            max-width: 130px;
+        }
+
+        .accounts-actions .btn {
+            padding: 0.25rem 0.45rem;
+            font-size: 0.78rem;
+        }
+    }
+</style>
+
+<div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 mb-4">
     <div>
         <h3 class="mb-0">Cuentas</h3>
         <div class="text-body-secondary small">Cuentas bancarias, efectivo y tarjetas en IndexedDB</div>
     </div>
     <div class="d-flex gap-2">
-        <a href="/currencies" class="btn btn-outline-secondary">Monedas</a>
-        <button type="button" class="btn btn-primary" @onclick="ToggleForm">
+        <a href="/currencies" class="btn btn-outline-secondary flex-fill flex-sm-grow-0">Monedas</a>
+        <button type="button" class="btn btn-primary flex-fill flex-sm-grow-0" @onclick="ToggleForm">
             @(_showForm ? "Cancelar" : "+ Nueva cuenta")
         </button>
     </div>
@@ -96,7 +123,7 @@
                 </div>
             </div>
 
-            <div class="mt-3 d-flex justify-content-end gap-2">
+            <div class="mt-3 d-flex flex-column flex-sm-row justify-content-end gap-2">
                 <button type="button" class="btn btn-secondary" @onclick="ResetForm">Limpiar</button>
                 <button type="button" class="btn btn-primary" disabled="@_isSaving" @onclick="SaveAccountAsync">
                     @(_isSaving ? "Guardando..." : "Guardar cuenta")
@@ -108,7 +135,7 @@
 
 @if (_isLoading)
 {
-    <div class="text-body-secondary py-4">Cargando cuentas desde IndexedDB...</div>
+    <PageLoader Message="Cargando cuentas desde IndexedDB..." />
 }
 else if (_accounts.Count == 0)
 {
@@ -124,7 +151,7 @@ else
 {
     <div class="card">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle accounts-table mb-0">
                 <thead>
                     <tr>
                         <th>Cuenta</th>
@@ -138,7 +165,7 @@ else
                     @foreach (var acc in _accounts)
                     {
                         <tr>
-                            <td>
+                            <td class="text-break">
                                 <div class="fw-semibold">
                                     @acc.Name
                                     @if (acc.IsClosed)
@@ -151,15 +178,20 @@ else
                                     <div class="small text-body-secondary">@acc.InstitutionName</div>
                                 }
                             </td>
-                            <td>@acc.Type</td>
+                            <td class="text-nowrap">@acc.Type</td>
                             <td class="small">
                                 @if (!string.IsNullOrWhiteSpace(acc.AccountNumber))
                                 {
-                                    <div>Nro: @acc.AccountNumber</div>
+                                    <div class="text-break">Nro: @acc.AccountNumber</div>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(acc.WebsiteUrl))
                                 {
-                                    <div><a href="@acc.WebsiteUrl" target="_blank" rel="noopener noreferrer">@acc.WebsiteUrl</a></div>
+                                    <div>
+                                        <a href="@acc.WebsiteUrl"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="accounts-url-link">@acc.WebsiteUrl</a>
+                                    </div>
                                 }
                                 @if (string.IsNullOrWhiteSpace(acc.AccountNumber) && string.IsNullOrWhiteSpace(acc.WebsiteUrl))
                                 {
@@ -169,7 +201,7 @@ else
                             <td class="text-end fw-semibold text-nowrap @(acc.CurrentBalance < 0 ? "text-danger" : "text-success")">
                                 @acc.CurrentBalance.ToString("N2") @acc.CurrencyCode
                             </td>
-                            <td class="text-end text-nowrap">
+                            <td class="text-end text-nowrap accounts-actions">
                                 <button type="button" class="btn btn-sm btn-outline-primary me-1" @onclick="() => StartEdit(acc)">
                                     Editar
                                 </button>

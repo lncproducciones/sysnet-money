@@ -7,6 +7,7 @@ using SysnetMoney.Service.Currencies;
 using SysnetMoney.Service.Payees;
 using SysnetMoney.Service.Reports;
 using SysnetMoney.Service.Scheduled;
+using SysnetMoney.Service.Shopping;
 using SysnetMoney.Service.Transactions;
 using SysnetMoney.Service.UserProfile;
 
@@ -26,6 +27,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IBackupService, BackupService>();
         services.AddScoped<IUserProfileService, UserProfileService>();
         services.AddScoped<ICurrencyService, CurrencyService>();
+        services.AddScoped<IShoppingListService, ShoppingListService>();
 
         return services;
     }

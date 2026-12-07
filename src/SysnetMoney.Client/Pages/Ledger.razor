@@ -1,4 +1,5 @@
 @page "/ledger"
+@using SysnetMoney.Client.Components
 @using SysnetMoney.Entities.Enums
 @using SysnetMoney.Service.Accounts
 @using SysnetMoney.Service.Categories
@@ -15,12 +16,27 @@
 
 <PageTitle>Libro Mayor - Sysnet Money</PageTitle>
 
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+<style>
+    @@media (max-width: 575.98px) {
+        .ledger-table th,
+        .ledger-table td {
+            padding: 0.5rem 0.45rem;
+            font-size: 0.85rem;
+        }
+
+        .ledger-actions .btn {
+            padding: 0.25rem 0.45rem;
+            font-size: 0.78rem;
+        }
+    }
+</style>
+
+<div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 mb-4">
     <div>
         <h3 class="mb-0">Libro Mayor</h3>
         <div class="text-body-secondary small">Registro de ingresos, gastos y transferencias en IndexedDB</div>
     </div>
-    <button type="button" class="btn btn-primary" @onclick="ToggleForm">
+    <button type="button" class="btn btn-primary w-100 w-sm-auto" @onclick="ToggleForm">
         @(_showForm ? "Cancelar" : "+ Nuevo movimiento")
     </button>
 </div>
@@ -38,7 +54,7 @@
         <div class="card h-100">
             <div class="card-body">
                 <div class="text-body-secondary small">Ingresos (filtro actual)</div>
-                <div class="fs-5 fw-bold text-success mt-1">+@_result.TotalIncome.ToString("N2")</div>
+                <div class="fs-5 fw-bold text-success mt-1">@FormatSignedMoney(_result.TotalIncome, positiveSign: true)</div>
             </div>
         </div>
     </div>
@@ -46,7 +62,7 @@
         <div class="card h-100">
             <div class="card-body">
                 <div class="text-body-secondary small">Gastos (filtro actual)</div>
-                <div class="fs-5 fw-bold text-danger mt-1">-@_result.TotalExpense.ToString("N2")</div>
+                <div class="fs-5 fw-bold text-danger mt-1">@FormatSignedMoney(_result.TotalExpense, negativeSign: true)</div>
             </div>
         </div>
     </div>
@@ -70,7 +86,7 @@
             <div class="row g-3">
                 <div class="col-12 col-md-3">
                     <label class="form-label">Tipo</label>
-                    <select class="form-select" @bind="_type">
+                    <select class="form-select" value="@_type" @onchange="OnTypeChanged">
                         @foreach (var txType in Enum.GetValues<TransactionType>())
                         {
                             <option value="@txType">@FormatType(txType)</option>
@@ -105,12 +121,12 @@
                 else
                 {
                     <div class="col-12 col-md-3">
-                        <label class="form-label">Categoría</label>
+                        <label class="form-label">Categoría (@FormatType(_type))</label>
                         <select class="form-select" @bind="_categoryId">
                             <option value="">Sin categoría</option>
-                            @foreach (var cat in _categories)
+                            @foreach (var cat in FilteredCategories)
                             {
-                                <option value="@cat.Id">@cat.Name</option>
+                                <option value="@cat.Id">@FormatCategoryLabel(cat)</option>
                             }
                         </select>
                     </div>
@@ -128,13 +144,18 @@
 
                 <div class="col-12 col-md-4">
                     <label class="form-label">Beneficiario / Comercio (opcional)</label>
-                    <select class="form-select" @bind="_payeeId">
-                        <option value="">Ninguno</option>
+                    <input type="text"
+                           class="form-control"
+                           list="sysnet-payees-list"
+                           @bind="_payeeInput"
+                           placeholder="Escribe o elige un beneficiario..." />
+                    <datalist id="sysnet-payees-list">
                         @foreach (var payee in _payees)
                         {
-                            <option value="@payee.Id">@payee.Name</option>
+                            <option value="@payee.Name"></option>
                         }
-                    </select>
+                    </datalist>
+                    <div class="form-text">Si escribes un nombre nuevo, se creará automáticamente al guardar.</div>
                 </div>
 
                 <div class="col-12 col-md-4">
@@ -147,7 +168,7 @@
                     <input type="text" class="form-control" @bind="_description" placeholder="Ej. Compra de supermercado o pago de servicio" />
                 </div>
 
-                <div class="col-12 col-md-3 d-flex align-items-end">
+                <div class="col-12 col-md-3 d-flex align-items-md-end">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="chkReconciled" @bind="_isReconciled" />
                         <label class="form-check-label" for="chkReconciled">Conciliado</label>
@@ -155,7 +176,7 @@
                 </div>
             </div>
 
-            <div class="mt-3 d-flex justify-content-end gap-2">
+            <div class="mt-3 d-flex flex-column flex-sm-row justify-content-end gap-2">
                 <button type="button" class="btn btn-secondary" @onclick="ResetForm">Limpiar</button>
                 <button type="button" class="btn btn-primary" disabled="@_isSaving" @onclick="SaveTransactionAsync">
                     @(_isSaving ? "Guardando..." : "Guardar movimiento")
@@ -206,7 +227,7 @@
 
 @if (_isLoading)
 {
-    <div class="text-body-secondary py-4">Cargando movimientos desde IndexedDB...</div>
+    <PageLoader Message="Cargando movimientos desde IndexedDB..." />
 }
 else if (_result.Items.Count == 0)
 {
@@ -222,7 +243,7 @@ else
 {
     <div class="card">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle ledger-table mb-0">
                 <thead>
                     <tr>
                         <th>Fecha</th>
@@ -240,7 +261,7 @@ else
                         var isExpense = tx.Type == TransactionType.Expense;
                         <tr>
                             <td class="text-nowrap">@tx.Date.ToString("yyyy-MM-dd")</td>
-                            <td>
+                            <td class="text-break">
                                 <div class="fw-semibold">
                                     @tx.Description
                                     @if (tx.IsReconciled)
@@ -250,17 +271,17 @@ else
                                 </div>
                                 @if (!string.IsNullOrWhiteSpace(tx.Reference))
                                 {
-                                    <div class="small text-body-secondary">Ref: @tx.Reference</div>
+                                    <div class="small text-body-secondary text-break">Ref: @tx.Reference</div>
                                 }
                             </td>
-                            <td>
+                            <td class="text-break">
                                 <div>@tx.AccountName</div>
                                 @if (tx.Type == TransactionType.Transfer && !string.IsNullOrWhiteSpace(tx.DestinationAccountName))
                                 {
                                     <div class="small text-body-secondary">→ @tx.DestinationAccountName</div>
                                 }
                             </td>
-                            <td>
+                            <td class="text-break">
                                 @if (tx.Type == TransactionType.Transfer)
                                 {
                                     <span class="badge text-bg-info">Transferencia</span>
@@ -275,9 +296,9 @@ else
                                 }
                             </td>
                             <td class="text-end fw-semibold text-nowrap @(isIncome ? "text-success" : isExpense ? "text-danger" : "text-info")">
-                                @(isIncome ? "+" : isExpense ? "-" : "")@tx.Amount.ToString("N2") @tx.CurrencyCode
+                                @FormatSignedMoney(tx.Amount, tx.CurrencyCode, positiveSign: isIncome, negativeSign: isExpense)
                             </td>
-                            <td class="text-end text-nowrap">
+                            <td class="text-end text-nowrap ledger-actions">
                                 <button type="button" class="btn btn-sm btn-outline-primary me-1" @onclick="() => StartEdit(tx)">
                                     Editar
                                 </button>
@@ -294,6 +315,97 @@ else
 }
 
 @code {
+    private sealed record SeedCategorySpec(
+        string Tipo,
+        string Categoria,
+        string Subcategoria,
+        string NotasUso
+    );
+
+    private static readonly IReadOnlyList<SeedCategorySpec> BaseCategoriesSeed = new List<SeedCategorySpec>
+    {
+        new("Gasto", "Alimentacion", "Supermercado", "Compras de alimentos y despensa habitual"),
+        new("Gasto", "Alimentacion", "Restaurantes", "Comidas fuera de casa y cafeteria"),
+        new("Gasto", "Automovil", "Combustible", "Gasolina o diesel"),
+        new("Gasto", "Automovil", "Mantenimiento y reparaciones", "Talleres y revisiones"),
+        new("Gasto", "Automovil", "Financiacion o pago del coche", "Cuotas de prestamo del vehiculo"),
+        new("Gasto", "Vivienda", "Alquiler", "Pago mensual de arrendamiento"),
+        new("Gasto", "Vivienda", "Hipoteca", "Cuota de hipoteca de la vivienda"),
+        new("Gasto", "Vivienda", "Mantenimiento y reformas", "Reparaciones y mejoras del hogar"),
+        new("Gasto", "Vivienda", "Mobiliario", "Muebles y equipamiento del hogar"),
+        new("Gasto", "Vivienda", "Limpieza", "Productos y servicios de limpieza"),
+        new("Gasto", "Vivienda", "Jardineria", "Cuidado de plantas y jardin"),
+        new("Gasto", "Facturas y Servicios", "Electricidad", "Factura de luz"),
+        new("Gasto", "Facturas y Servicios", "Gas natural y calefaccion", "Suministro de gas y calefaccion"),
+        new("Gasto", "Facturas y Servicios", "Agua y alcantarillado", "Suministro de agua potable"),
+        new("Gasto", "Facturas y Servicios", "Telefono fijo", "Linea telefonica fija"),
+        new("Gasto", "Facturas y Servicios", "Telefono movil", "Linea celular y datos"),
+        new("Gasto", "Facturas y Servicios", "Internet", "Conexion a internet"),
+        new("Gasto", "Facturas y Servicios", "Television por cable o satelite", "Servicios de TV de pago"),
+        new("Gasto", "Facturas y Servicios", "Recogida de basuras", "Tasa de residuos urbanos"),
+        new("Gasto", "Salud", "Medico", "Consultas medicas generales y especialistas"),
+        new("Gasto", "Salud", "Dentista", "Revisiones y tratamientos odontologicos"),
+        new("Gasto", "Salud", "Oculista y optica", "Examenes de la vista y gafas"),
+        new("Gasto", "Salud", "Hospital", "Urgencias o ingresos hospitalarios"),
+        new("Gasto", "Salud", "Medicamentos y farmacia", "Farmacia y botiquin"),
+        new("Gasto", "Seguros", "Seguro de automovil", "Poliza del vehiculo"),
+        new("Gasto", "Seguros", "Seguro de hogar o inquilino", "Poliza de la vivienda"),
+        new("Gasto", "Seguros", "Seguro medico", "Seguro de salud privado"),
+        new("Gasto", "Seguros", "Seguro de vida", "Poliza de vida"),
+        new("Gasto", "Ocio y Entretenimiento", "Cine y videos", "Entradas de cine y alquiler audiovisual"),
+        new("Gasto", "Ocio y Entretenimiento", "Eventos culturales", "Teatro conciertos y museos"),
+        new("Gasto", "Ocio y Entretenimiento", "Eventos deportivos", "Entradas a eventos deportivos"),
+        new("Gasto", "Ocio y Entretenimiento", "Libros y revistas", "Lectura y publicaciones"),
+        new("Gasto", "Ocio y Entretenimiento", "Musica", "Discos y compras musicales"),
+        new("Gasto", "Ocio y Entretenimiento", "Juguetes y juegos", "Juegos de mesa y ocio"),
+        new("Gasto", "Ocio y Entretenimiento", "Articulos deportivos", "Equipamiento deportivo"),
+        new("Gasto", "Viajes y Vacaciones", "Alojamiento", "Hoteles y apartamentos vacacionales"),
+        new("Gasto", "Viajes y Vacaciones", "Transporte", "Vuelos trenes y billetes de viaje"),
+        new("Gasto", "Educacion", "Matriculas", "Inscripciones y matriculas academicas"),
+        new("Gasto", "Educacion", "Tasas escolares", "Cuotas y aranceles educativos"),
+        new("Gasto", "Educacion", "Libros de texto", "Manuales y material escolar"),
+        new("Gasto", "Hijos", "Guarderia", "Cuidado infantil y guarderia"),
+        new("Gasto", "Hijos", "Manutencion infantil", "Pension o manutencion de hijos"),
+        new("Gasto", "Hijos", "Juguetes y articulos para ninos", "Accesorios y juguetes infantiles"),
+        new("Gasto", "Ropa y Calzado", "Prendas de vestir y accesorios", "Ropa y complementos"),
+        new("Gasto", "Cuidado Personal", "Peluqueria cosmetica y aseo", "Peluqueria estetica e higiene personal"),
+        new("Gasto", "Mascotas", "Comida", "Alimento para mascotas"),
+        new("Gasto", "Mascotas", "Veterinario", "Consultas y vacunas veterinarias"),
+        new("Gasto", "Mascotas", "Suministros", "Accesorios y cuidado de mascotas"),
+        new("Gasto", "Cargos Bancarios", "Comisiones por servicio", "Comisiones de cuenta o tarjeta"),
+        new("Gasto", "Cargos Bancarios", "Intereses pagados", "Intereses bancarios de descubierto o credito"),
+        new("Gasto", "Prestamos", "Intereses de prestamos", "Intereses de creditos personales"),
+        new("Gasto", "Prestamos", "Intereses hipotecarios", "Componente de intereses de hipoteca"),
+        new("Gasto", "Prestamos", "Prestamos estudiantiles", "Cuotas o intereses de credito educativo"),
+        new("Gasto", "Impuestos", "Impuesto sobre la renta", "Declaracion o retencion de renta"),
+        new("Gasto", "Impuestos", "Impuestos locales o estatales", "Tributos regionales o municipales"),
+        new("Gasto", "Impuestos", "Impuesto sobre bienes inmuebles", "Impuesto sobre propiedades"),
+        new("Gasto", "Impuestos", "Seguridad Social", "Cotizaciones o aportaciones sociales"),
+        new("Gasto", "Gastos Laborales", "Reembolsables", "Gastos adelantados pendientes de reembolso"),
+        new("Gasto", "Gastos Laborales", "No reembolsables", "Gastos propios de actividad laboral"),
+        new("Gasto", "Otros Gastos", "Regalos", "Regalos realizados"),
+        new("Gasto", "Otros Gastos", "Donaciones beneficas", "Aportaciones a organizaciones o caridad"),
+        new("Gasto", "Otros Gastos", "Suscripciones y membresias", "Cuotas periodicas y clubes"),
+        new("Gasto", "Otros Gastos", "Retirada de efectivo", "Efectivo retirado en cajero"),
+        new("Gasto", "Otros Gastos", "Varios", "Gastos puntuales sin otra clasificacion"),
+        new("Ingreso", "Ingresos Salariales", "Nomina o sueldo neto", "Salario base y pagas ordinarias"),
+        new("Ingreso", "Ingresos Salariales", "Pagas extras", "Pagas extraordinarias"),
+        new("Ingreso", "Ingresos Salariales", "Bonificaciones", "Bonus comisiones o incentivos"),
+        new("Ingreso", "Ingresos Salariales", "Opciones sobre acciones", "Rendimientos de opciones de empleados"),
+        new("Ingreso", "Ingresos por Inversiones", "Dividendos", "Reparto de dividendos de acciones o fondos"),
+        new("Ingreso", "Ingresos por Inversiones", "Intereses bancarios", "Intereses de cuentas o depositos"),
+        new("Ingreso", "Ingresos por Inversiones", "Ganancias de capital", "Plusvalias por venta de activos"),
+        new("Ingreso", "Ingresos por Inversiones", "Intereses exentos de impuestos", "Rendimientos exentos de tributacion"),
+        new("Ingreso", "Otros Ingresos", "Regalos recibidos", "Dinero recibido como regalo"),
+        new("Ingreso", "Otros Ingresos", "Pension alimenticia recibida", "Pensiones o ayudas recibidas"),
+        new("Ingreso", "Otros Ingresos", "Premios y loterias", "Premios sorteos o juegos"),
+        new("Ingreso", "Otros Ingresos", "Devolucion de impuestos", "Reembolsos fiscales"),
+        new("Ingreso", "Otros Ingresos", "Principal de prestamo recibido", "Capital recibido de un prestamo"),
+        new("Especial", "Transferencias entre cuentas", "Movimiento interno", "No contabiliza como gasto ni ingreso neto"),
+        new("Especial", "Saldo inicial", "Apertura de cuenta", "Saldo de partida al crear la cuenta"),
+        new("Especial", "No es un gasto", "Reembolsos y devoluciones", "Compensacion o devolucion de compra")
+    };
+
     private List<AccountDto> _accounts = new();
     private List<CategoryDto> _categories = new();
     private List<PayeeDto> _payees = new();
@@ -310,7 +422,7 @@ else
     private Guid _accountId = Guid.Empty;
     private Guid _destinationAccountId = Guid.Empty;
     private Guid? _categoryId;
-    private Guid? _payeeId;
+    private string? _payeeInput;
     private DateTime _date = DateTime.Today;
     private decimal _amount;
     private string _description = string.Empty;
@@ -322,6 +434,26 @@ else
     private TransactionType? _filterType;
     private string? _filterSearch;
     private int _page = 1;
+
+    private IEnumerable<CategoryDto> FilteredCategories
+    {
+        get
+        {
+            var allowedKinds = _type switch
+            {
+                TransactionType.Income => new[] { CategoryKind.Income, CategoryKind.Both },
+                TransactionType.Expense => new[] { CategoryKind.Expense, CategoryKind.Both },
+                TransactionType.Transfer => new[] { CategoryKind.Both },
+                _ => new[] { CategoryKind.Expense, CategoryKind.Income, CategoryKind.Both }
+            };
+
+            return _categories
+                .Where(c => !c.IsArchived && allowedKinds.Contains(c.Kind))
+                .OrderBy(c => c.ParentCategoryName ?? c.Name)
+                .ThenBy(c => c.ParentCategoryId.HasValue ? 1 : 0)
+                .ThenBy(c => c.Name);
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -338,6 +470,7 @@ else
         try
         {
             _accounts = (await AccountService.GetAllAsync()).ToList();
+            await EnsureBaseCategoriesSeededAsync();
             _categories = (await CategoryService.GetAllAsync()).ToList();
             _payees = (await PayeeService.GetAllAsync()).ToList();
 
@@ -357,6 +490,87 @@ else
             _isLoading = false;
             StateHasChanged();
         }
+    }
+
+    private async Task EnsureBaseCategoriesSeededAsync()
+    {
+        var existing = (await CategoryService.GetAllAsync()).ToList();
+
+        foreach (var spec in BaseCategoriesSeed)
+        {
+            var kind = MapSeedKind(spec.Tipo);
+
+            var parent = existing.FirstOrDefault(c =>
+                c.ParentCategoryId is null &&
+                string.Equals(c.Name.Trim(), spec.Categoria.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (parent is null)
+            {
+                parent = await CategoryService.CreateAsync(new CreateCategoryRequest(
+                    Name: spec.Categoria,
+                    Kind: kind,
+                    ParentCategoryId: null,
+                    ColorHex: DefaultColorForKind(kind),
+                    Icon: null
+                ));
+                existing.Add(parent);
+            }
+
+            var childExists = existing.Any(c =>
+                c.ParentCategoryId == parent.Id &&
+                string.Equals(c.Name.Trim(), spec.Subcategoria.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (!childExists)
+            {
+                var child = await CategoryService.CreateAsync(new CreateCategoryRequest(
+                    Name: spec.Subcategoria,
+                    Kind: kind,
+                    ParentCategoryId: parent.Id,
+                    ColorHex: parent.ColorHex,
+                    Icon: null
+                ));
+                existing.Add(child);
+            }
+        }
+    }
+
+    private void OnTypeChanged(ChangeEventArgs e)
+    {
+        if (e.Value is not null && Enum.TryParse<TransactionType>(e.Value.ToString(), out var parsedType))
+        {
+            _type = parsedType;
+            if (_categoryId.HasValue && !FilteredCategories.Any(c => c.Id == _categoryId.Value))
+            {
+                _categoryId = null;
+            }
+        }
+    }
+
+    private async Task<Guid?> ResolveOrCreatePayeeIdAsync()
+    {
+        var trimmed = _payeeInput?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return null;
+        }
+
+        var existing = _payees.FirstOrDefault(p =>
+            !p.IsArchived &&
+            string.Equals(p.Name.Trim(), trimmed, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is not null)
+        {
+            return existing.Id;
+        }
+
+        var created = await PayeeService.CreateAsync(new CreatePayeeRequest(
+            Name: trimmed,
+            DefaultCategoryId: _categoryId,
+            Notes: "Creado automáticamente desde Libro Mayor"
+        ));
+
+        _payees.Add(created);
+        return created.Id;
     }
 
     private async Task ReloadTransactionsAsync()
@@ -408,7 +622,7 @@ else
         _accountId = tx.AccountId;
         _destinationAccountId = tx.DestinationAccountId ?? Guid.Empty;
         _categoryId = tx.CategoryId;
-        _payeeId = tx.PayeeId;
+        _payeeInput = tx.PayeeName;
         _date = tx.Date;
         _amount = tx.Amount;
         _description = tx.Description;
@@ -424,7 +638,7 @@ else
         _accountId = _accounts.FirstOrDefault()?.Id ?? Guid.Empty;
         _destinationAccountId = Guid.Empty;
         _categoryId = null;
-        _payeeId = null;
+        _payeeInput = null;
         _date = DateTime.Today;
         _amount = 0m;
         _description = string.Empty;
@@ -442,6 +656,8 @@ else
                 ? _destinationAccountId
                 : null;
 
+            Guid? resolvedPayeeId = await ResolveOrCreatePayeeIdAsync();
+
             if (_editingId.HasValue)
             {
                 await TransactionService.UpdateAsync(new UpdateTransactionRequest(
@@ -449,7 +665,7 @@ else
                     AccountId: _accountId,
                     DestinationAccountId: destId,
                     CategoryId: _categoryId,
-                    PayeeId: _payeeId,
+                    PayeeId: resolvedPayeeId,
                     Type: _type,
                     Amount: _amount,
                     Date: _date,
@@ -464,7 +680,7 @@ else
                     AccountId: _accountId,
                     DestinationAccountId: destId,
                     CategoryId: _categoryId,
-                    PayeeId: _payeeId,
+                    PayeeId: resolvedPayeeId,
                     Type: _type,
                     Amount: _amount,
                     Date: _date,
@@ -502,6 +718,27 @@ else
         }
     }
 
+    private static CategoryKind MapSeedKind(string tipo) => tipo.Trim() switch
+    {
+        "Ingreso" => CategoryKind.Income,
+        "Gasto" => CategoryKind.Expense,
+        "Especial" => CategoryKind.Both,
+        _ => CategoryKind.Both
+    };
+
+    private static string DefaultColorForKind(CategoryKind kind) => kind switch
+    {
+        CategoryKind.Income => "#2eb85c",
+        CategoryKind.Expense => "#e55353",
+        CategoryKind.Both => "#321fdb",
+        _ => "#6c757d"
+    };
+
+    private static string FormatCategoryLabel(CategoryDto cat)
+        => string.IsNullOrWhiteSpace(cat.ParentCategoryName)
+            ? cat.Name
+            : $"{cat.ParentCategoryName} / {cat.Name}";
+
     private static string FormatType(TransactionType type) => type switch
     {
         TransactionType.Income => "Ingreso",
@@ -509,4 +746,26 @@ else
         TransactionType.Transfer => "Transferencia",
         _ => type.ToString()
     };
+
+    private static string FormatSignedMoney(
+        decimal amount,
+        string? currencyCode = null,
+        bool positiveSign = false,
+        bool negativeSign = false)
+    {
+        var suffix = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : $" {currencyCode}";
+        if (Math.Round(amount, 2) == 0m)
+        {
+            return $"0,00{suffix}";
+        }
+
+        if (amount < 0m)
+        {
+            var prefix = negativeSign ? "-" : string.Empty;
+            return $"{prefix}{Math.Abs(amount):N2}{suffix}";
+        }
+
+        var posPrefix = positiveSign ? "+" : string.Empty;
+        return $"{posPrefix}{amount:N2}{suffix}";
+    }
 }
