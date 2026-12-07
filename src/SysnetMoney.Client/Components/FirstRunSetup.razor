@@ -1,10 +1,13 @@
 @using SysnetMoney.Entities.Enums
 @using SysnetMoney.Service.Accounts
+@using SysnetMoney.Service.Currencies
 @using SysnetMoney.Service.UserProfile
 @using SysnetMoney.Types.Accounts
+@using SysnetMoney.Types.Currencies
 @using SysnetMoney.Types.UserProfile
 @inject IUserProfileService UserProfileService
 @inject IAccountService AccountService
+@inject ICurrencyService CurrencyService
 
 <div class="container py-5" style="max-width: 680px;">
     <div class="text-center mb-4">
@@ -17,7 +20,7 @@
         <div class="card-body p-4">
             @if (!string.IsNullOrWhiteSpace(_errorMessage))
             {
-                <div class="alert alert-danger" role="alert">@_errorMessage</div>
+                <div class="alert alert-danger text-break" role="alert">@_errorMessage</div>
             }
 
             <h6 class="fw-semibold mb-3">1. Datos del usuario</h6>
@@ -49,7 +52,12 @@
                 </div>
                 <div class="col-6 col-md-3">
                     <label class="form-label">Moneda</label>
-                    <input type="text" class="form-control" maxlength="5" @bind="_currencyCode" />
+                    <select class="form-select" @bind="_currencyCode">
+                        @foreach (var cur in _currencies)
+                        {
+                            <option value="@cur.Code">@cur.Code — @cur.Name (@cur.Symbol)</option>
+                        }
+                    </select>
                 </div>
                 <div class="col-12 col-md-4">
                     <label class="form-label">Saldo inicial</label>
@@ -69,8 +77,8 @@
                 </div>
             </div>
 
-            <div class="mt-4 d-flex justify-content-end">
-                <button type="button" class="btn btn-primary px-4" disabled="@_isSaving" @onclick="CompleteSetupAsync">
+            <div class="mt-4 d-flex flex-column flex-sm-row justify-content-end">
+                <button type="button" class="btn btn-primary px-4 w-100 w-sm-auto" disabled="@_isSaving" @onclick="CompleteSetupAsync">
                     @(_isSaving ? "Guardando..." : "Comenzar en Sysnet Money")
                 </button>
             </div>
@@ -79,7 +87,18 @@
 </div>
 
 @code {
+    private sealed record DefaultCurrencySeed(string Code, string Name, string Symbol, bool IsDefault);
+
+    private static readonly IReadOnlyList<DefaultCurrencySeed> DefaultCurrencies = new List<DefaultCurrencySeed>
+    {
+        new("USD", "Dólar estadounidense", "$", true),
+        new("VES", "Bolívar", "Bs.", false),
+        new("COP", "Peso colombiano", "$", false)
+    };
+
     [Parameter] public EventCallback OnCompleted { get; set; }
+
+    private List<CurrencyDto> _currencies = new();
 
     private string _fullName = string.Empty;
     private string _email = string.Empty;
@@ -94,22 +113,67 @@
     private bool _isSaving;
     private string? _errorMessage;
 
+    protected override async Task OnInitializedAsync()
+    {
+        await EnsureDefaultCurrenciesAsync();
+    }
+
+    private async Task EnsureDefaultCurrenciesAsync()
+    {
+        try
+        {
+            var existing = (await CurrencyService.GetAllAsync()).ToList();
+
+            foreach (var seed in DefaultCurrencies)
+            {
+                var exists = existing.Any(c =>
+                    string.Equals(c.Code.Trim(), seed.Code, StringComparison.OrdinalIgnoreCase));
+
+                if (!exists)
+                {
+                    await CurrencyService.CreateAsync(new CreateCurrencyRequest(
+                        Code: seed.Code,
+                        Name: seed.Name,
+                        Symbol: seed.Symbol,
+                        RateToUsd: 1m,
+                        IsDefault: seed.IsDefault && existing.All(c => !c.IsDefault)
+                    ));
+                }
+            }
+
+            _currencies = (await CurrencyService.GetAllAsync())
+                .Where(c => !c.IsArchived)
+                .ToList();
+
+            if (_currencies.Count > 0 && _currencies.All(c => c.Code != _currencyCode))
+            {
+                _currencyCode = (_currencies.FirstOrDefault(c => c.IsDefault) ?? _currencies[0]).Code;
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Error al cargar las monedas iniciales: {ex.Message}";
+        }
+    }
+
     private async Task CompleteSetupAsync()
     {
         _isSaving = true;
         _errorMessage = null;
         try
         {
+            var normalizedCurrency = _currencyCode.Trim().ToUpperInvariant();
+
             await UserProfileService.SaveAsync(new SaveUserProfileRequest(
                 FullName: _fullName,
                 Email: _email,
-                DefaultCurrency: _currencyCode
+                DefaultCurrency: normalizedCurrency
             ));
 
             await AccountService.CreateAsync(new CreateAccountRequest(
                 Name: _accountName,
                 Type: _accountType,
-                CurrencyCode: _currencyCode.Trim().ToUpperInvariant(),
+                CurrencyCode: normalizedCurrency,
                 InitialBalance: _initialBalance,
                 CreditLimit: null,
                 InstitutionName: _institutionName,
